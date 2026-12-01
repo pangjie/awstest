@@ -7,6 +7,19 @@ export function isLanguage(value: unknown): value is Language {
 
 // Source strings are display keys only. Never translate API values, identifiers or exports.
 export const messages: Record<string, readonly [string, string]> = {
+  "工时记录":["Attendance records", "Registro de asistencia"],
+  "选择考勤时段":["Attendance period", "Período de asistencia"],
+  "上半月":["First half", "Primera quincena"],
+  "下半月":["Second half", "Segunda quincena"],
+  "已发送到员工状态屏":["Sent to the employee status screen", "Enviado a la pantalla de empleados"],
+  "员工状态屏自动同步已暂停":["Status screen sync is paused", "La sincronización de la pantalla está pausada"],
+  "请重新扫描员工卡":["Please scan the employee card again", "Vuelva a escanear la tarjeta"],
+  "未找到启用的员工":["Active employee not found", "Empleado activo no encontrado"],
+  "无效的考勤时段":["Invalid attendance period", "Período no válido"],
+  "修改备注":["Edit notes", "Notas de cambios"],
+  "未签出":["Open", "Sin salida"],
+  "该时段无考勤记录":["No attendance records for this period", "Sin registros en este período"],
+  "第 {0} 组":["Pair {0}", "Par {0}"],
   "扫描工卡或输入姓名":["Scan employee card or enter name","Escanee la tarjeta o escriba un nombre"],
   "工况":["Work status","Estado laboral"],
   "输入姓名选择员工":["Type a name to select an employee","Escriba un nombre para elegir empleado"],

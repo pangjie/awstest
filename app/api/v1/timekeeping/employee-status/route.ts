@@ -52,5 +52,14 @@ export async function GET(){
       ?`${row.work_type==="wave"?`波次 ${row.wave_no||row.task_name}`:row.task_name}${state==="off"?" · 已暂停":""}`:null;
     return {id:row.id,name:row.name,state,task,taskCode:task?(row.work_type==="wave"?"WAVE":row.task_code):null,elapsedMs:state==="ready"?Number(row.standby_ms):task?Number(row.task_ms):0};
   }));
-  return NextResponse.json({revision,date,generatedAt,employees},{headers:{"cache-control":"no-store"}});
+  const {rows:displays}=await getPool().query(`SELECT d.display_id AS key,d.employee_id AS "employeeId", d.period,
+    COALESCE((SELECT json_agg(json_build_object('day',s.work_date,'start',s.clock_in,'end',s.clock_out,
+      'edits',COALESCE((SELECT json_agg(json_build_object('field',a.attendance_field,'before',a.old_timestamp,
+        'after',a.new_timestamp,'note',a.note) ORDER BY a.edited_at,a.id)
+        FROM time_attendance_edits a WHERE a.shift_id=s.id),'[]')) ORDER BY s.work_date,s.clock_in,s.id)
+      FROM time_shifts s WHERE s.employee_id=d.employee_id AND s.work_date BETWEEN d.period
+      AND LEAST($1,CASE WHEN right(d.period,2)='01' THEN left(d.period,8)||'15' ELSE left(d.period,8)||'31' END)),'[]') AS shifts
+    FROM time_card_display d JOIN time_employees e ON e.id=d.employee_id AND e.active
+    WHERE d.id=1 AND d.requested_at>now()-interval '30 seconds'`,[date]);
+  return NextResponse.json({revision,date,generatedAt,employees,display:displays[0]??null},{headers:{"cache-control":"no-store"}});
 }
