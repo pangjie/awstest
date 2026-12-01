@@ -25,6 +25,7 @@ async function board(start,employees=[],useFetchWrapper=false){
       if(name==="react")return {useState:value=>{const index=states.length;states.push(value);return [value,next=>{states[index]=next;updates.push(next)}]},useEffect:fn=>effect=fn,useRef:value=>{const ref={current:value};refs.push(ref);return ref}};
       if(name==="react/jsx-runtime")return {jsx:()=>null,jsxs:()=>null};
       if(name==="@/lib/employee-status")return model;
+      if(name==="./attendance-window")return {AttendanceWindow:()=>null};
       if(name==="./attendance-audio")return {stopAttendanceAudio:()=>{},playAttendanceAudio:(_audio,kinds)=>sounds.push(...kinds)};
       if(name==="@/lib/timekeeping/standard-tasks")return exportLoader()("lib/timekeeping/standard-tasks.ts");
       if(name==="@/app/timekeeping/format")return exportLoader()("app/timekeeping/format.ts");
@@ -39,7 +40,7 @@ async function board(start,employees=[],useFetchWrapper=false){
   vm.runInNewContext(compiled,context);context.exports.default();const cleanup=effect();
   const settle=async()=>{for(let n=0;n<20;n++)await Promise.resolve()};
   await settle();
-  return {requests,updates,response,cleanup,sounds,enableSound(){refs[0].current.enabled=true;refs[0].current.audio={context:{close:async()=>{}}}},get changes(){return states[6]},get latestFlipId(){return states[7]},setRespond:fn=>respond=fn,
+  return {requests,updates,response,cleanup,sounds,enableSound(){refs[0].current.enabled=true;refs[0].current.audio={context:{close:async()=>{}}}},get changes(){return states[7]},get latestFlipId(){return states[8]},setRespond:fn=>respond=fn,
     async advance(ms){now+=ms;for(const [id,timer] of [...timers])if(timer.at<=now){timers.delete(id);timer.fn()}await settle()},
     async visible(value){document.visibilityState=value?"visible":"hidden";listeners.visibilitychange();await settle()},
   };

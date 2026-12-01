@@ -369,11 +369,11 @@ test("keeps the fresh timekeeping system isolated behind five page permissions",
   assert.match(cardScanPage,/function playSuccessChime\(context:AudioContext\)/);
   assert.match(cardScanPage,/frequency:659\.25[\s\S]*frequency:987\.77/);
   assert.match(cardScanPage,/aria-label=\{soundEnabled\?t\("关闭扫描成功提示音"\):t\("开启扫描成功提示音"\)\}/);
-  for(const label of ["扫描","Sign In","Sign Out","Confirm","姓名","当天处理内容"])assert.match(cardScanPage,new RegExp(label));
+  for(const label of ["扫描","Sign In","Sign Out","Confirm","姓名","工时记录"])assert.match(cardScanPage,new RegExp(label));
   assert.doesNotMatch(cardScanPage,/className="time-card-scan-heading"|<span>IN<\/span>|<span>OUT<\/span>|<span>✓<\/span>/);
   assert.doesNotMatch(cardScanPage,/window\.confirm/);
   assert.match(cardScanPage,/\/api\/v1\/timekeeping\/card-scan/);
-  assert.match(cardScanPage,/buildDailyTimelineRows\(report,report\.workDate,now\)/);
+  assert.doesNotMatch(cardScanPage,/buildDailyTimelineRows/);
   assert.match(recordsPage,/buildDailyTimelineRows\(report,selectedWorkDate,now\)/);
   assert.match(dailyTimeline,/attendanceEvents\.filter/);
   assert.match(dailyTimeline,/report\.projects\.filter/);

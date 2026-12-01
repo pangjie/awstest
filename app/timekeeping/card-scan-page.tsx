@@ -1,12 +1,12 @@
 "use client";
-import { t, useLanguage, taskText, durationText } from "@/app/ui-language";
+import { t, useLanguage } from "@/app/ui-language";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isValidEmployeeId, sanitizeEmployeeId } from "@/lib/timekeeping/employee-id";
 import { timeApi } from "./api";
-import { buildDailyTimelineRows, type DailyTimelineRow } from "./daily-timeline";
-import type { CardScanEmployeeResponse, ScanResponse } from "./types";
-import { WaveChannelTag, WaveTypeTag } from "./wave-display";
+import { addDays, workDate } from "@/lib/timekeeping/time";
+import type { ScanResponse } from "./types";
+type ScannedEmployee={id:number;name:string;token:string;today:string;first_date:string|null;present:boolean};
 
 type AttendanceAction="sign_in"|"sign_out";
 type ScanRegion={scale:number;aspectRatio:number|null;rotation:number};
@@ -25,7 +25,7 @@ const SCAN_REGIONS:ScanRegion[]=[
 
 export default function CardScanPage({portableDevice}:{portableDevice:boolean}){
   useLanguage();
-  const [report,setReport]=useState<CardScanEmployeeResponse|null>(null);
+  const [report,setReport]=useState<ScannedEmployee|null>(null);
   const [selection,setSelection]=useState<AttendanceAction|null>(null);
   const [cameraOpen,setCameraOpen]=useState(false);
   const [loading,setLoading]=useState(false);
@@ -34,7 +34,7 @@ export default function CardScanPage({portableDevice}:{portableDevice:boolean}){
   const [notice,setNotice]=useState("");
   const [soundEnabled,setSoundEnabled]=useState(readSoundPreference);
   const [successFlash,setSuccessFlash]=useState(false);
-  const [now,setNow]=useState(Date.now);
+  const [period,setPeriod]=useState("");
   const videoRef=useRef<HTMLVideoElement>(null);
   const streamRef=useRef<MediaStream|null>(null);
   const audioContextRef=useRef<AudioContext|null>(null);
@@ -67,7 +67,7 @@ export default function CardScanPage({portableDevice}:{portableDevice:boolean}){
     playSuccessChime(audioContextRef.current);
   },[soundEnabled]);
 
-  useEffect(()=>{const interval=window.setInterval(()=>setNow(Date.now()),1_000);return()=>window.clearInterval(interval)},[]);
+
   useEffect(()=>()=>{
     disposeCamera();
     if(successFlashRef.current!==null)window.clearTimeout(successFlashRef.current);
@@ -77,8 +77,8 @@ export default function CardScanPage({portableDevice}:{portableDevice:boolean}){
   const loadEmployee=useCallback(async(badge:string)=>{
     setLoading(true);setError("");setNotice("");setSelection(null);
     try{
-      const query=new URLSearchParams({badge});
-      const nextReport=await timeApi<CardScanEmployeeResponse>(`/api/v1/timekeeping/card-scan?${query.toString()}`);
+      const nextReport=await timeApi<ScannedEmployee>("/api/v1/timekeeping/card-display",{method:"POST",body:JSON.stringify({badge})});
+      setPeriod(nextReport.today.slice(0,8)+(nextReport.today.slice(8)<"16"?"01":"16"));
       setReport(nextReport);setSuccessFlash(true);playScanSuccess();
       if(successFlashRef.current!==null)window.clearTimeout(successFlashRef.current);
       successFlashRef.current=window.setTimeout(()=>{setSuccessFlash(false);successFlashRef.current=null},900);
@@ -150,14 +150,39 @@ export default function CardScanPage({portableDevice}:{portableDevice:boolean}){
     setSubmitting(true);setError("");setNotice("");
     const label=selection==="sign_in"?"Sign In":"Sign Out";
     try{
-      await timeApi<ScanResponse>("/api/v1/timekeeping/card-scan",{method:"POST",body:JSON.stringify({code:selection==="sign_in"?"ACT-CLOCKIN":"ACT-OUT",employeeId:report.snapshot.employee.id,requestId:crypto.randomUUID()})});
-      setReport(null);setSelection(null);setNotice(label);
+      await timeApi<ScanResponse>("/api/v1/timekeeping/card-scan",{method:"POST",body:JSON.stringify({code:selection==="sign_in"?"ACT-CLOCKIN":"ACT-OUT",employeeId:report.id,requestId:crypto.randomUUID()})});
+      setReport(null);setSelection(null);setNotice(t("{0} 已提交，请扫描下一位员工",{0:label}));
     }catch(submitError){setError(submitError instanceof Error?submitError.message:`${label} 失败`)}
     finally{setSubmitting(false)}
   },[report,selection,submitting]);
 
-  const timelineRows=useMemo(()=>report?buildDailyTimelineRows(report,report.workDate,now):[],[now,report]);
-  const onDuty=Boolean(report?.snapshot.shift);
+  const periodList=useRef<HTMLDivElement>(null);
+  const periods=useMemo(()=>{
+    const today=report?.today??workDate();
+    const first=report?.first_date??today;
+    const options:string[]=[];
+    let end=today;
+    do {
+      const start=end.slice(0,8)+(end.slice(8)<"16"?"01":"16");
+      options.push(start);
+      end=addDays(start,-1);
+    } while(end>=first);
+    return options.reverse();
+  },[report]);
+  useLayoutEffect(()=>{
+    const list=periodList.current;
+    if(list)list.scrollTop=list.scrollHeight;
+  },[periods,portableDevice]);
+  const onDuty=Boolean(report?.present);
+  async function showAttendance(){
+    if(!report||submitting)return;
+    setSubmitting(true);setNotice("");setError("");
+    try {
+      await timeApi("/api/v1/timekeeping/card-display",{method:"POST",body:JSON.stringify({token:report.token,period})});
+      setNotice(t("已发送到员工状态屏"));
+    } catch(e){setError(e instanceof Error?e.message:"操作失败")}
+    finally{setSubmitting(false)}
+  }
 
   if(!portableDevice)return <div className="time-page time-card-scan-unavailable"><div><span>▣</span><h2 data-ui-size="">{t("工卡扫描仅供移动终端使用")}</h2><p>{t("请使用 iPhone、iPad 或其他带摄像头的触控终端打开本页面。")}</p></div></div>;
 
@@ -174,33 +199,25 @@ export default function CardScanPage({portableDevice}:{portableDevice:boolean}){
 
     <section className={`time-card-scan-identity${successFlash?" success":""}`} aria-live="polite">
       <span>{t("姓名")}</span>
-      <strong>{loading?t("读取中…"):report?.snapshot.employee.name??t("尚未识别员工")}</strong>
+      <strong>{loading?t("读取中…"):report?.name??t("尚未识别员工")}</strong>
     </section>
 
     <section className="time-card-scan-actions" aria-label={t("考勤操作")}>
-      <button type="button" className={`sign-in${selection==="sign_in"?" selected":""}`} aria-pressed={selection==="sign_in"} disabled={!report||onDuty||report.snapshot.state==="inactive"||submitting} onClick={()=>setSelection("sign_in")} data-ui-size=""><b>{t("Sign In")}</b></button>
+      <button type="button" className={`sign-in${selection==="sign_in"?" selected":""}`} aria-pressed={selection==="sign_in"} disabled={!report||onDuty||submitting} onClick={()=>setSelection("sign_in")} data-ui-size=""><b>{t("Sign In")}</b></button>
       <button type="button" className={`sign-out${selection==="sign_out"?" selected":""}`} aria-pressed={selection==="sign_out"} disabled={!report||!onDuty||submitting} onClick={()=>setSelection("sign_out")} data-ui-size=""><b>{t("Sign Out")}</b></button>
       <button type="button" className="confirm" disabled={!report||!selection||submitting} onClick={()=>void confirm()} data-ui-size=""><b>{submitting?t("提交中"):t("Confirm")}</b></button>
     </section>
 
     {error&&<div className="time-card-scan-message error" role="alert">{t(error)}</div>}
-    {notice&&<div className="time-card-scan-message success" role="status">{t("{0} 已提交，请扫描下一位员工",{0:t(notice)})}</div>}
+    {notice&&<div className="time-card-scan-message success" role="status">{notice}</div>}
 
-    <section className="time-card-scan-timeline">
-      <div><span>{t("当天处理内容")}</span><b>{report?t("{0} · {1} 条", {0: report.workDate, 1: timelineRows.length}):t("扫描员工后显示")}</b></div>
-      {report?(timelineRows.length?<div className="time-card-scan-timeline-list">{timelineRows.map(row=><MobileTimelineRow key={row.id} row={row}/>)}</div>:<p>{t("今天没有考勤或工作记录")}</p>):<p>{t("员工的 Sign In、Sign Out 和工作内容会显示在这里")}</p>}
-    </section>
+    <div ref={periodList} className="card-periods" role="group" aria-label={t("选择考勤时段")}>
+      {periods.map(start=><button key={start} type="button" disabled={!report||submitting} aria-pressed={period===start} onClick={()=>setPeriod(start)}>
+        {start.slice(0,7)} · {t(start.endsWith("01")?"上半月":"下半月")}
+      </button>)}
+    </div>
+    <button className="card-records-button" disabled={!report||!period||submitting} onClick={()=>void showAttendance()}>{t("工时记录")}</button>
   </div>;
-}
-
-function MobileTimelineRow({row}:{row:DailyTimelineRow}){
-  useLanguage();
-  return <article className={row.kind}><div><strong>{t(row.nature)}</strong>{row.waveNo&&<code>{row.waveNo}</code>}<time>{row.clock}</time></div><MobileTimelineContent row={row}/>{row.duration&&<b>{durationText(row.duration)}</b>}</article>;
-}
-
-function MobileTimelineContent({row}:{row:DailyTimelineRow}){
-  if(!row.project||row.project.workType!=="wave")return <p>{row.project?taskText(row.content,row.project.code):t(row.content)}</p>;
-  return <p className="time-card-scan-wave"><span><WaveChannelTag value={row.project.channelName}/><WaveTypeTag value={row.project.channelType}/></span><em>{row.content}</em></p>;
 }
 
 function playSuccessChime(context:AudioContext){

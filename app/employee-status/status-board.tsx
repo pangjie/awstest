@@ -9,12 +9,15 @@ import { attendanceSounds,EMPLOYEE_STATUS_LABELS,employeeElapsedMs,employeeTaskS
 import { STANDARD_TASKS } from "@/lib/timekeeping/standard-tasks";
 import { formatDurationWithSeconds } from "@/app/timekeeping/format";
 
+import { AttendanceWindow,type AttendanceDisplay } from "./attendance-window";
+
 type CardChange={sequence:number;kind:"flip"|"sheen";previous:StatusEmployee;startedAt:number};
 
 export default function EmployeeStatusBoard(){
   useLanguage();
   const [snapshot,setSnapshot]=useState<StatusSnapshot|null>(null);
   const [now,setNow]=useState<number|null>(null);
+  const [windowData,setWindowData]=useState<{display:AttendanceDisplay;until:number}|null>(null);
   const [lastSync,setLastSync]=useState<number|null>(null);
   const [error,setError]=useState("");
   const [blocked,setBlocked]=useState(false);
@@ -46,6 +49,7 @@ export default function EmployeeStatusBoard(){
     const soundState=sound.current;
     let disposed=false,busy=false,initial=true,stopped=false,wasActive=false;
     let revision:number|null=null,date="",offset=0,failures=0;
+    let lastDisplay="";
     let poll:number|undefined;
     let generation=0;
     let previous:StatusSnapshot|null=null,suppressAnimation=false,changeSequence=0;
@@ -85,7 +89,7 @@ export default function EmployeeStatusBoard(){
         }
         if(response.status!==304){
           if(!response.ok)throw new Error("状态读取失败");
-          const data=await response.json() as StatusSnapshot;
+          const data=await response.json() as StatusSnapshot & {display?:AttendanceDisplay|null};
           if(disposed||requestGeneration!==generation)return;
           const before=new Map(previous?.employees.map(employee=>[employee.id,employee]));
           const animate=!fresh&&!suppressAnimation&&previous?.date===data.date;
@@ -118,6 +122,10 @@ export default function EmployeeStatusBoard(){
           revision=data.revision;date=data.date;
           offset=new Date(data.generatedAt).getTime()-Date.now();
           setSnapshot(data);
+          if(data.display && clock.active && data.display.key!==lastDisplay){
+            lastDisplay=data.display.key;
+            setWindowData({display:data.display,until:Date.parse(data.generatedAt)+30_000});
+          }else if(!data.display)setWindowData(null);
         }
         failures=0;setError("");setLastSync(Date.now()+offset);
       }catch{
@@ -159,6 +167,8 @@ export default function EmployeeStatusBoard(){
   }
   const projects=[{code:"WAVE",name:"波次拣货"},...["SINGLE-SCAN","SCAN","WAREHOUSE","PUTAWAY","LOCATION-MAINTENANCE","TODO","CLEAN"].flatMap(code=>STANDARD_TASKS.filter(task=>task.code===code))];
   const timerNow=snapshot?(error?Date.parse(snapshot.generatedAt):(clock?.active?now:lastSync)??Date.parse(snapshot.generatedAt)):0;
+  const displayed=windowData&&clock?.active&&!blocked&&(now??Infinity)<windowData.until?windowData:null;
+  const cardOwner=displayed&&snapshot?.employees.find(e=>e.id===displayed.display.employeeId);
   return <main className="employee-status-board">
     <header className="employee-status-header">
       <h1 data-ui-size="">{t("员工状态")}</h1>
@@ -183,7 +193,7 @@ export default function EmployeeStatusBoard(){
       <section className="employee-status-grid" aria-label={t("员工状态卡片")}>
         {snapshot?.employees.map(employee=>{
           const change=changes[employee.id];
-          return <div key={`${employee.id}-${change?.kind==="flip"?change.sequence:"still"}`} className={`employee-card-slot${employee.id===latestFlipId?" is-latest-flip":""}`}>
+          return <div id={"status-card-"+employee.id} key={`${employee.id}-${change?.kind==="flip"?change.sequence:"still"}`} className={`employee-card-slot${employee.id===latestFlipId?" is-latest-flip":""}`}>
             {change?.kind==="flip"?<div key={change.sequence} className="employee-card-flip">
               <EmployeeCard elapsedMs={change.previous.elapsedMs??0} employee={change.previous} face="flip-old" hidden/>
               <EmployeeCard elapsedMs={employeeElapsedMs(employee,snapshot!.generatedAt,timerNow)} employee={employee} face="flip-back"/>
@@ -192,6 +202,7 @@ export default function EmployeeStatusBoard(){
         })}
         {snapshot&&!snapshot.employees.length&&<p>{t("暂无启用的员工")}</p>}
       </section>}
+    {displayed&&cardOwner&&<AttendanceWindow key={displayed.display.key} display={displayed.display} name={cardOwner.name} seconds={Math.ceil((displayed.until-(now??displayed.until))/1000)}/>}
   </main>;
 }
 
