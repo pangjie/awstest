@@ -164,7 +164,7 @@ button:disabled { cursor: default; opacity: .48; }
 .time-table.time-scan-wave-table { width: 100%; min-width: 0; table-layout: fixed; }
 .time-scan-wave-table th,.time-scan-wave-table td { height: 43px; padding: 5px 3px; color: #43536a; font-size: 12px; text-align: center; }
 .time-scan-wave-table th { position: sticky; z-index: 3; top: 0; background: #f8fafc; color: #53647a; font-weight: 850; box-shadow: 0 1px 0 #dfe5ed; }
-.time-scan-wave-table th:nth-child(1) { width: 9%; }
+.time-scan-wave-table th:nth-child(1) { width: max(62px, 9%); }
 .time-scan-wave-table th:nth-child(2) { width: 5%; }
 .time-scan-wave-table th:nth-child(3) { width: 22%; }
 .time-scan-wave-table th:nth-child(4) { width: 9%; }
@@ -267,7 +267,7 @@ button:disabled { cursor: default; opacity: .48; }
 .time-dashboard-wave-table tbody tr:hover td { color: #17243a; }
 .time-dashboard-wave-table tbody tr:hover td:first-child { box-shadow: inset 4px 0 #2d64ce; }
 .time-dashboard-wave-table th:first-child,.time-dashboard-wave-table td:first-child { width: auto; padding-left: 1px; }
-.time-dashboard-wave-table .time-wave-channel-col { width: 52px; }
+.time-dashboard-wave-table .time-wave-channel-col { width: 62px; }
 .time-dashboard-wave-table .time-wave-type-col { width: 28px; }
 .time-dashboard-wave-table .time-wave-number-col { width: 112px; }
 .time-dashboard-wave-table .time-wave-state-col { width: 52px; }
@@ -342,7 +342,7 @@ html:not([lang="zh-CN"]) .time-dashboard-wave-table td { padding-inline: 6px; }
 .time-dashboard-filter-menu input { width: 14px; height: 14px; margin: 0; accent-color: #3568d4; }
 .time-dashboard-filter-menu small { color: #5f6f84; font-size: 11px; font-weight: 650; }
 .time-channel-label { display: inline-flex; width: 66px; height: 32px; align-items: center; justify-content: center; overflow: hidden; border: 1px solid #d3d9e1; border-radius: 5px; background: #f6f7f9; color: #4f5d70; padding: 0 4px; font-size: 13px; font-weight: 850; text-overflow: ellipsis; white-space: nowrap; }
-.time-dashboard-wave-table .time-channel-label { width: 48px; height: 28px; padding-inline: 2px; font-size: 12px; letter-spacing: -.04em; }
+.time-dashboard-wave-table .time-channel-label { width: 58px; height: 28px; padding-inline: 2px; font-size: 12px; letter-spacing: -.04em; }
 .time-channel-label.unknown { border-color: #d6dee9; background: #fff; color: #425169; }
 .time-wave-type { position: relative; display: block; width: 24px; height: 24px; min-height: 24px; margin: 0; border-radius: 5px; background: #e8ebef; color: #334155; padding: 0; font-size: 0; line-height: 0; vertical-align: middle; }
 .time-wave-type > span { position: absolute; inset: 0; display: block; height: 24px; padding: 0; color: inherit; font-size: 12px; font-weight: 900; line-height: 24px; text-align: center; }

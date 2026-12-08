@@ -7,16 +7,18 @@ const load=exportLoader();
 const {parseExportQuery,quotaWindow}=load("lib/wave-export-contract.ts");
 const query=(extra="")=>parseExportQuery(new URLSearchParams(`date=2026-09-01${extra}`));
 
-test("0024 channel preserves leading zeros for every wave type and import format",()=>{
+test("wave imports preserve channel codes and USPS suffixes for every type and format",()=>{
   const {parseWaveText}=load("lib/timekeeping/waves.ts");
   for(const type of ["爆品","单件","多件","混件"]){
-    for(const delimiter of ["\t",","]){
-      for(const cells of [["0024","W20261119001",type,"2","3","4"],[`0024${type}`,"W20261119001","2","3","4"]]){
-        const [wave]=parseWaveText(cells.join(delimiter));
-        assert.equal(wave.channelName,"0024");
-        assert.equal(wave.channelType,type);
-        assert.equal(wave.client,"0024");
-        assert.deepEqual([wave.skuCount,wave.orderCount,wave.pieceCount],[2,3,4]);
+    for(const channel of ["0024","USPS","USPS-G","USPS-H"]){
+      for(const delimiter of ["\t",","]){
+        for(const cells of [[channel,"W20261119001",type,"2","3","4"],[`${channel}${type}`,"W20261119001","2","3","4"]]){
+          const [wave]=parseWaveText(cells.join(delimiter));
+          assert.equal(wave.channelName,channel);
+          assert.equal(wave.channelType,type);
+          assert.equal(wave.client,channel);
+          assert.deepEqual([wave.skuCount,wave.orderCount,wave.pieceCount],[2,3,4]);
+        }
       }
     }
   }

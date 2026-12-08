@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, integer, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { boolean, jsonb, index, integer, pgTable, serial, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 const utcTimestamp = (name:string) => timestamp(name, { withTimezone:true, mode:"string" });
 
@@ -46,6 +46,7 @@ export const skuCatalog = pgTable("sku_catalog", {
   barcode: text("barcode").notNull().default(""),
   client: text("client").notNull().default(""),
   productName: text("product_name").notNull().default(""),
+  details: jsonb("details").$type<import("../lib/sku-catalog").SkuDetails>().notNull().default({}),
   declaredChineseName: text("declared_chinese_name").notNull().default(""),
   sourceRow: integer("source_row").notNull(),
   importKey: text("import_key").notNull(),

@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, getPool } from "../../../../db";
 import { skuCatalog } from "../../../../db/schema";
 import { authorizePageAccess } from "../../../../lib/internal-auth";
-import { SKU_CATALOG_HEADERS } from "../../../../lib/sku-catalog";
+import { readSkuDetails, SKU_CATALOG_HEADERS } from "../../../../lib/sku-catalog";
 import { recordWarehouseRevision } from "../../../../lib/warehouse-revision";
 
 export const dynamic="force-dynamic";
@@ -23,7 +23,7 @@ export async function GET(request:NextRequest) {
   const db=getDb();
   const rowSelection={
     id:skuCatalog.id,sku:skuCatalog.code,barcode:skuCatalog.barcode,client:skuCatalog.client,
-    productName:skuCatalog.productName,declaredChineseName:skuCatalog.declaredChineseName,
+    productName:skuCatalog.productName,declaredChineseName:skuCatalog.declaredChineseName,details:skuCatalog.details,
     sourceRow:skuCatalog.sourceRow,importedAt:skuCatalog.importedAt,
   };
   const rowQuery=q
@@ -54,7 +54,7 @@ export async function POST(request:NextRequest) {
     const body=await request.json() as {
       action?:"start"|"batch"|"finish"|"create";importKey?:string;importedAt?:string;
       code?:unknown;barcode?:unknown;client?:unknown;productName?:unknown;declaredChineseName?:unknown;
-      rows?:Array<{code?:unknown;barcode?:unknown;client?:unknown;productName?:unknown;declaredChineseName?:unknown;sourceRow?:unknown}>;
+      rows?:Array<{code?:unknown;barcode?:unknown;client?:unknown;productName?:unknown;declaredChineseName?:unknown;sourceRow?:unknown;details?:Record<string,unknown>}>;
     };
     const db=getDb();
     const text=(value:unknown)=>value===null||value===undefined?"":String(value).trim();
@@ -74,7 +74,7 @@ export async function POST(request:NextRequest) {
             declaredChineseName:text(body.declaredChineseName),sourceRow:0,importKey,active:true,importedAt,
           }).returning({
             id:skuCatalog.id,sku:skuCatalog.code,barcode:skuCatalog.barcode,client:skuCatalog.client,
-            productName:skuCatalog.productName,declaredChineseName:skuCatalog.declaredChineseName,
+            productName:skuCatalog.productName,declaredChineseName:skuCatalog.declaredChineseName,details:skuCatalog.details,
             sourceRow:skuCatalog.sourceRow,importedAt:skuCatalog.importedAt,
           });
           await recordWarehouseRevision(tx);
@@ -102,6 +102,7 @@ export async function POST(request:NextRequest) {
         if(!code)throw new Error(`当前批次第 ${index+1} 条缺少 SKU`);
         return {
           code,barcode:text(row.barcode),client:text(row.client),productName:text(row.productName),
+          details:readSkuDetails(row.details??{},Number(row.sourceRow)||index+1,false),
           declaredChineseName:text(row.declaredChineseName),sourceRow:Number(row.sourceRow)||0,
           importKey:body.importKey!,active:false,importedAt:body.importedAt!,
         };
@@ -141,6 +142,7 @@ export async function POST(request:NextRequest) {
           UPDATE sku_catalog AS existing SET
             code=winner.code,barcode=winner.barcode,client=winner.client,
             product_name=winner.product_name,declared_chinese_name=winner.declared_chinese_name,
+            details=existing.details || winner.details,
             source_row=winner.source_row,import_key=winner.import_key,imported_at=winner.imported_at
           FROM winners winner
           WHERE existing.active=TRUE AND UPPER(existing.code)=UPPER(winner.code)
