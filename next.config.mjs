@@ -15,6 +15,8 @@ const securityHeaders = [
 const nextConfig = {
   experimental: { agentUpgrade: "security" },
   output: "standalone",
+  // unzipper loads its optional S3 client only when opening an archive from S3.
+  serverExternalPackages: ["unzipper"],
   poweredByHeader: false,
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   async headers() {

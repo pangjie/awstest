@@ -111,7 +111,7 @@ test("allows same-origin card scanning while denying unrelated device access",as
 test("uses one backward-compatible runtime schema path",async()=>{
   const [runtime,packageText]=await Promise.all([read("db/runtime.ts"),read("package.json")]);
   const packageJson=JSON.parse(packageText);
-  assert.match(runtime,/POSTGRES_RUNTIME_SCHEMA_VERSION=1006/);
+  assert.match(runtime,/POSTGRES_RUNTIME_SCHEMA_VERSION=1008/);
   assert.match(runtime,/pg_advisory_lock/);
   assert.match(runtime,/client\.query\("BEGIN"\)/);
   assert.match(runtime,/CREATE TABLE IF NOT EXISTS/);
@@ -716,7 +716,7 @@ test("normalizes and validates typed location imports",async()=>{
   ]),/第 5 行与第 2 行重复/);
 });
 
-test("normalizes only the five supported SKU catalog columns",async()=>{
+test("supports legacy SKU columns and separate optional OMS and WMS measurements",async()=>{
   const catalog=await loadPure("sku-catalog");
   catalog.validateSkuCatalogHeaders(catalog.SKU_CATALOG_HEADERS);
   assert.deepEqual(catalog.normalizeSkuCatalogRow({
@@ -724,7 +724,10 @@ test("normalizes only the five supported SKU catalog columns",async()=>{
     "Product Barcode(EAN/UPC)/产品条码 (EAN/UPC)":"123",
     "Client/客户":"客户 A","Product Name/产品名称":"Widget","Declared Chinese Name/申报中文名":"零件",
     "Dangerous Goods":"ignored",
-  },8),{code:"ABC-1",barcode:"123",client:"客户 A",productName:"Widget",declaredChineseName:"零件",sourceRow:8});
+  },8),{code:"ABC-1",barcode:"123",client:"客户 A",productName:"Widget",declaredChineseName:"零件",details:{},sourceRow:8});
+  assert.deepEqual(catalog.normalizeSkuCatalogRow({SKU:"a","OMS Length/OMS长":"0","WMS Length/WMS长":null,"WMS Weight/WMS重量":"1.25","WMS WEIGHT UNIT/WMS重量单位":"lb"},2).details,
+    {omsLength:0,wmsLength:null,wmsWeight:1.25,wmsWeightUnit:"lb"});
+  assert.throws(()=>catalog.normalizeSkuCatalogRow({SKU:"a","WMS Length/WMS长":"N/A"},3),/第 3 行/);
   assert.equal(catalog.normalizeSkuCatalogRow({"SKU":" "},9),null);
   assert.throws(()=>catalog.validateSkuCatalogHeaders(["SKU"]),/缺少列/);
 });

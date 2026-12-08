@@ -9,11 +9,13 @@ import { LOCATION_IMPORT_HEADERS, normalizeLocationImportRow, validateLocationIm
 import { ALL_PAGE_KEYS, canAccessAnyPage, effectivePagePermissions, isTimekeepingPageKey, NAVIGATION_DEFINITIONS, PAGE_DEFINITIONS, WAREHOUSE_DATA_TABS, type PageKey, type PageLabel, type TimekeepingPageKey, type WarehouseDataTabKey } from "@/lib/page-permissions";
 import { normalizeReserveInventoryRow, RESERVE_INVENTORY_HEADERS, RESERVE_INVENTORY_SHEET, validateReserveInventoryHeaders, validateReserveInventoryRows } from "@/lib/reserve-inventory-excel";
 import { buildReserveSkuStatistics } from "@/lib/reserve-statistics";
-import { normalizeSkuCatalogRow, validateSkuCatalogHeaders } from "@/lib/sku-catalog";
+import { type SkuDetails, normalizeSkuCatalogRow, validateSkuCatalogHeaders } from "@/lib/sku-catalog";
 import { printWarehouseTaskSheet } from "@/lib/task-sheet-pdf";
 import { normalizeWarehouseLedgerRow, validateWarehouseLedgerHeaders, validateWarehouseLedgerRows, WAREHOUSE_LEDGER_HEADERS, WAREHOUSE_LEDGER_HISTORY_SHEET } from "@/lib/warehouse-ledger-excel";
 import { formatWarehouseDateTimeFixed, formatWarehouseTime, parseStoredTimestamp, previousWarehouseDateKey, toWarehouseDateTimeInput, warehouseDateKey, warehouseDateTimeInputToIso } from "@/lib/warehouse-time";
 import { addDays } from "@/lib/timekeeping/time";
+import { useWarehouseLocationCatalog } from "./warehouse-location-catalog";
+import { catalogHeaders } from "@/lib/warehouse-location-catalog";
 import BrandMark from "./brand-mark";
 import MobileWarehouseTasks from "./mobile-warehouse-tasks";
 import { currentDate } from "./timekeeping/format";
@@ -30,7 +32,7 @@ type Location={id:number;code:string;type:"reserve"|"pick";zone:string;capacity:
 type Movement={id:number;sourceId?:number|null;palletId:string;sku:string;remarks:string|null;taskId:string|null;operator:string|null;operatorUsername?:string|null;action:"inbound"|"pick"|"partial_pick"|"move"|"return"|"adjust";quantity:number;occurredAt:string;fromLocation:string|null;fromLocationType:"reserve"|"pick"|null;toLocation:string|null;toLocationType:"reserve"|"pick"|null};
 type Stats={pallets:number;occupied:number;reserveLocations:number;reserveCapacity:number;pendingTasks:number;completedToday:number};
 type AppData={currentUser:SessionUser;pallets:Pallet[];tasks:Task[];locations:Location[];movements:Movement[];users:User[];invalidSkuCodes:string[];stats:Stats;revision:number};
-type SkuCatalogRecord={id:number;sku:string;barcode:string;client:string;productName:string;declaredChineseName:string;sourceRow:number;importedAt:string};
+type SkuCatalogRecord={details:SkuDetails;id:number;sku:string;barcode:string;client:string;productName:string;declaredChineseName:string;sourceRow:number;importedAt:string};
 type SkuCatalogMeta={page:number;pageSize:number;total:number;uniqueCodes:number;activeRows:number;lastImportedAt:string|null};
 type Modal="store"|"pick"|"move"|"accounts"|"task"|null;
 type ReserveRow={location:Location;pallet:Pallet|null;slotIndex:number};
@@ -44,6 +46,13 @@ const actionLabel={inbound:"存备货",pick:"全部取出",partial_pick:"部分�
 const taskStatusLabel={pending:"待领取",claimed:"进行中",completed:"已完成",returned:"已退回",partial:"部分完成",cancelled:"已取消"};
 
 let sessionRecovery:Promise<never>|null=null;
+
+function SkuMeasures({details}:{details:SkuDetails}){
+  const dimensions=[details.omsLength,details.omsWidth,details.omsHeight];
+  return <><td>{dimensions.some(value=>value!=null)
+    ? [dimensions.map(value=>value??"—").join(" × "),details.omsSizeUnit].filter(Boolean).join(" ") : "—"}</td>
+    <td>{details.omsWeight??"—"} {details.omsWeight!=null&&details.omsWeightUnit}</td></>;
+}
 
 function recoverExpiredSession():Promise<never> {
   if(!sessionRecovery) {
@@ -396,7 +405,7 @@ export default function WarehouseApp({user}:{user:SessionUser}) {
           </div>
           {allowedPageKeys.has("tasks")&&<div className="warehouse-data-panel" role="tabpanel" hidden={warehouseDataTab!=="tasks"}><TasksView tasks={allTaskGroups} onTask={openTask} invalidSkuCodes={invalidSkuCodes} error={taskHistoryError}/></div>}
           {allowedPageKeys.has("sku-management")&&<div className="warehouse-data-panel" role="tabpanel" hidden={warehouseDataTab!=="sku-management"}><SkuManagement externalRefreshKey={externalSyncKey} onImported={async message=>{notify(message);await refresh()}}/></div>}
-          {allowedPageKeys.has("location-management")&&<div className="warehouse-data-panel" role="tabpanel" hidden={warehouseDataTab!=="location-management"}><LocationManagement locations={allLocations} api={requestApi} done={async message=>{notify(message);await refresh()}} loading={pickLocationsLoading} externalError={pickLocationsError}/></div>}
+          {allowedPageKeys.has("location-management")&&<div className="warehouse-data-panel" role="tabpanel" hidden={warehouseDataTab!=="location-management"}><LocationManagement visible={active==="备货数据"&&warehouseDataTab==="location-management"} locations={allLocations} api={requestApi} done={async message=>{notify(message);await refresh()}} loading={pickLocationsLoading} externalError={pickLocationsError}/></div>}
           {allowedPageKeys.has("warehouse-ledger")&&<div className="warehouse-data-panel" role="tabpanel" hidden={warehouseDataTab!=="warehouse-ledger"}><WarehouseLedger key={`${ledgerEntry.tab}:${ledgerEntry.query}`} pallets={data!.pallets} locations={allLocations} movements={ledgerMovements??[]} initialTab={ledgerEntry.tab} initialQuery={ledgerEntry.query} invalidSkuCodes={invalidSkuCodes} loading={ledgerLoading||pickLocationsLoading} error={ledgerError||pickLocationsError} api={requestApi} done={async message=>{notify(message);await refresh()}}/></div>}
         </div>}
         {activeTimekeepingPage&&<TimekeepingModule
@@ -649,11 +658,11 @@ function SkuManagement({onImported,externalRefreshKey}:{onImported:(message:stri
       });
       if(!normalized.length)throw new Error("Excel 中没有可导入的 SKU 数据");
       const started=await postSkuCatalogImport<{importKey:string;importedAt:string}>({action:"start"});
-      for(let index=0;index<normalized.length;index+=1000) {
+      for(let index=0;index<normalized.length;index+=400) {
         await postSkuCatalogImport<{acceptedRows:number}>({
-          action:"batch",importKey:started.importKey,importedAt:started.importedAt,rows:normalized.slice(index,index+1000),
+          action:"batch",importKey:started.importKey,importedAt:started.importedAt,rows:normalized.slice(index,index+400),
         });
-        setImportProgress(Math.min(99,Math.round(Math.min(index+1000,normalized.length)/normalized.length*100)));
+        setImportProgress(Math.min(99,Math.round(Math.min(index+400,normalized.length)/normalized.length*100)));
       }
       const result=await postSkuCatalogImport<{importedRows:number;uniqueCodes:number;addedCodes:number;updatedCodes:number;duplicateCodes:number}>({
         action:"finish",importKey:started.importKey,importedAt:started.importedAt,
@@ -703,23 +712,30 @@ function SkuManagement({onImported,externalRefreshKey}:{onImported:(message:stri
     </div>
     {error&&<div className="sku-catalog-error">! {t(error)}</div>}
     <div className="table-scroll"><table className="sku-catalog-table">
-      <thead><tr><th>SKU</th><th data-ui-size="">{t("产品条码")}</th><th data-ui-size="">{t("客户")}</th><th data-ui-size="">{t("产品名称")}</th><th data-ui-size="">{t("申报中文名")}</th></tr></thead>
-      <tbody>{rows.map(row=><tr key={row.id}><td><b className="catalog-sku">{row.sku}</b></td><td>{row.barcode||"—"}</td><td>{row.client||"—"}</td><td>{row.productName||"—"}</td><td>{row.declaredChineseName||"—"}</td></tr>)}</tbody>
+      <thead><tr><th>SKU</th><th>{t("客户")}</th><th>{t("产品名称")}</th><th>{t("申报中文名")}</th><th>{t("长 × 宽 × 高")}</th><th>{t("重量")}</th></tr></thead>
+      <tbody>{rows.map(row=><tr key={row.id}><td><b className="catalog-sku">{row.sku}</b></td><td>{row.client||"—"}</td><td>{row.productName||"—"}</td><td>{row.declaredChineseName||"—"}</td><SkuMeasures details={row.details??{}}/></tr>)}</tbody>
     </table>{!loading&&!rows.length&&<Empty text="没有符合条件的 SKU 主数据"/>}</div>
     <div className="sku-catalog-pagination"><span>{t("每页")} {meta.pageSize} {t("条 · 第")} {meta.page}/{totalPages} {t("页")}</span><div><button disabled={page<=1||loading} onClick={()=>setPage(value=>Math.max(1,value-1))} data-ui-size="">{t("上一页")}</button><button disabled={page>=totalPages||loading} onClick={()=>setPage(value=>Math.min(totalPages,value+1))} data-ui-size="">{t("下一页")}</button></div></div>
   </section>;
 }
 
-function LocationManagement({locations,api,done,loading,externalError}:{locations:Location[];api:ApiRequest;done:(m:string)=>void|Promise<void>;loading:boolean;externalError:string}) {
+function LocationManagement({visible,locations,api,done,loading,externalError}:{visible:boolean;locations:Location[];api:ApiRequest;done:(m:string)=>void|Promise<void>;loading:boolean;externalError:string}) {
   useLanguage();
+  const [moreActions,setMoreActions]=useState(false);
+  const [catalog,setCatalog]=useState(false);
   const [viewType,setViewType]=useState<"reserve"|"pick">("reserve");
   const [q,setQ]=useState(""),[page,setPage]=useState(1),[adding,setAdding]=useState(false),[busy,setBusy]=useState(false),[importing,setImporting]=useState(false),[error,setError]=useState("");
   const [code,setCode]=useState(""),[zone,setZone]=useState(""),[capacity,setCapacity]=useState("1");
   const [draft,setDraft]=useState<{locationId:number;originalCode:string;originalType:"reserve"|"pick";code:string;zone:string;capacity:string}|null>(null);
   const counts={reserve:locations.filter(location=>location.type==="reserve").length,pick:locations.filter(location=>location.type==="pick").length};
   const rows=locations.filter(location=>location.type===viewType&&`${location.code} ${location.zone}`.toLowerCase().includes(q.trim().toLowerCase()));
-  const pageSize=100,totalPages=Math.max(1,Math.ceil(rows.length/pageSize)),visibleRows=rows.slice((page-1)*pageSize,page*pageSize);
-  const switchType=(next:"reserve"|"pick")=>{setViewType(next);setQ("");setPage(1);setAdding(false);setDraft(null);setError("")};
+  const directory=useWarehouseLocationCatalog(api,visible,catalog,q,page);
+  const count=catalog?directory.total:rows.length;
+  const pageSize=100,totalPages=Math.max(1,Math.ceil(count/pageSize)),visibleRows=rows.slice((page-1)*pageSize,page*pageSize);
+  const switchType=(next:"reserve"|"pick"|"catalog")=>{
+    setMoreActions(false);setCatalog(next==="catalog");if(next!=="catalog")setViewType(next);
+    setQ("");setPage(1);setAdding(false);setDraft(null);setError("");
+  };
   const create=async(e:FormEvent)=>{e.preventDefault();setBusy(true);setError("");try{await api("/api/v1/locations",{method:"POST",body:JSON.stringify({code,zone,type:viewType,capacity:Number(capacity)})});setAdding(false);setCode("");setZone("");setCapacity("1");await done(`${locationTypeLabel(viewType)}已新增`)}catch(err){setError(err instanceof Error?err.message:"新增库位失败")}finally{setBusy(false)}};
   const save=async()=>{if(!draft)return;setBusy(true);setError("");try{await api(`/api/v1/locations/${encodeURIComponent(draft.originalCode)}?type=${draft.originalType}`,{method:"PATCH",body:JSON.stringify({code:draft.code,zone:draft.zone,type:draft.originalType,capacity:Number(draft.capacity)})});setDraft(null);await done(`${locationTypeLabel(draft.originalType)}信息已更新`)}catch(err){setError(err instanceof Error?err.message:"更新库位失败")}finally{setBusy(false)}};
   const importLocations=async(event:ChangeEvent<HTMLInputElement>)=>{
@@ -745,13 +761,27 @@ function LocationManagement({locations,api,done,loading,externalError}:{location
       setImporting(false);input.value="";
     }
   };
-  return <section className="panel location-management"><div className="management-head"><div><h3 data-ui-size="">{t("库位管理")}</h3><p>{t("备货库位与拣货库位独立管理；即使名称相同，也属于两个不同库位。")}</p></div><div className="management-head-actions"><button className="location-export-button" disabled={loading||!locations.length} onClick={()=>void downloadLocationImportWorkbook(locations)} data-ui-size="">{t("⇩ 导出全部库位")}</button><a className="location-template-button" href="/neiku-location-import-template.xlsx" download="内库库位导入模板.xlsx">{t("⇩ 下载 Excel 模板")}</a><label className={importing?"location-import-button busy":"location-import-button"}>⇧ {importing?t("正在导入…"):t("批量导入库位")}<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={importing} onChange={importLocations}/></label><button className="primary" onClick={()=>{setAdding(value=>!value);setDraft(null);setError("")}} data-ui-size="">{t("＋ 新增")}{t(locationTypeLabel(viewType))}</button></div></div>
-    {externalError&&<div className="management-error">! {t(externalError)}</div>}
-    <div className="location-type-tabs" role="tablist" aria-label={t("库位类型")}><button role="tab" aria-selected={viewType==="reserve"} className={viewType==="reserve"?"active":""} onClick={()=>switchType("reserve")} data-ui-size=""><span>{t("备货库位")}</span><b>{counts.reserve}</b></button><button role="tab" aria-selected={viewType==="pick"} className={viewType==="pick"?"active":""} onClick={()=>switchType("pick")} data-ui-size=""><span>{t("拣货库位")}</span><b>{counts.pick}</b></button></div>
+  return <section className="panel location-management"><div className="management-head"><div><h3 data-ui-size="">{t("库位管理")}</h3><p>{t("全仓库位用于查看仓库资料；备货操作使用备货库位和拣货库位。")}</p></div><div className="management-head-actions location-head-actions">
+      {catalog?<label className={directory.busy?"location-import-button busy":"location-import-button"}>⇧ {directory.busy?t("正在导入…"):t("导入全仓库位")}<input type="file" accept=".xlsx" disabled={directory.busy} onChange={event=>void directory.importFile(event,()=>{setPage(1);setQ("")})}/></label>:<label className={importing?"location-import-button busy":"location-import-button"}>⇧ {importing?t("正在导入…"):t("批量导入库位")}<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={importing} onChange={importLocations}/></label>}
+      {!catalog&&<><button className="location-more-button" aria-expanded={moreActions} onClick={()=>setMoreActions(!moreActions)}>{t("更多操作")}</button>
+        <div className="location-secondary-actions" data-open={moreActions} onClick={()=>setMoreActions(false)}><button className="location-export-button" disabled={loading||!locations.length} onClick={()=>void downloadLocationImportWorkbook(locations)} data-ui-size="">{t("⇩ 导出全部库位")}</button><a className="location-template-button" href="/neiku-location-import-template.xlsx" download="内库库位导入模板.xlsx">{t("⇩ 下载 Excel 模板")}</a><button className="primary" onClick={()=>{setAdding(value=>!value);setDraft(null);setError("")}} data-ui-size="">{t("＋ 新增")}{t(locationTypeLabel(viewType))}</button></div></>}
+    </div></div>
+    {!catalog&&externalError&&<div className="management-error">! {t(externalError)}</div>}
+    <div className="location-type-tabs" role="tablist" aria-label={t("库位类型")}>
+      {(["reserve","pick","catalog"] as const).map(type=>{
+        const selected=type===(catalog?"catalog":viewType);
+        return <button key={type} role="tab" aria-selected={selected} className={selected?"active":""} onClick={()=>switchType(type)}>
+          <span>{type==="catalog"?t("全仓库位"):t(locationTypeLabel(type))}</span><b>{type==="catalog"?directory.catalogCount??"—":counts[type]}</b>
+        </button>;
+      })}
+    </div>
     {adding&&<form className="location-create-form typed-location-create" onSubmit={create}><div className={`location-create-type ${viewType}`}><span>{t("当前新增类型")}</span><b>{t(locationTypeLabel(viewType))}</b><small>{t("同名的另一类型库位不会被覆盖")}</small></div><label>{t("库位编码")}<input required value={code} onChange={e=>setCode(e.target.value.toUpperCase())} placeholder={viewType==="reserve"?t("例如 A-A-001"):t("例如 A-1-001")}/></label><label>{t("区域")}<input value={zone} onChange={e=>setZone(e.target.value.toUpperCase())} placeholder={t("默认取编码首段")}/></label><label>{t("托盘容量")}<input required type="number" min="1" max="999" value={capacity} onChange={e=>setCapacity(e.target.value)}/></label><div><button type="button" onClick={()=>setAdding(false)} data-ui-size="">{t("取消")}</button><button className="primary" disabled={busy} data-ui-size="">{busy?t("正在新增…"):t("确认新增{0}", {0: t(locationTypeLabel(viewType))})}</button></div></form>}
-    <div className="management-toolbar"><label>⌕<input value={q} onChange={e=>{setQ(e.target.value);setPage(1)}} placeholder={t("搜索{0}或区域", {0: t(locationTypeLabel(viewType))})}/></label><span>{t("找到")} {rows.length} {t("个 · 第")} {page}/{totalPages} {t("页")}</span></div>
+    <div className="management-toolbar"><label>⌕<input value={q} onChange={e=>{setQ(e.target.value);setPage(1)}} placeholder={t("搜索{0}或区域", {0: (catalog?t("全仓库位"):t(locationTypeLabel(viewType)))})}/></label><span>{t("找到")} {count} {t("个 · 第")} {page}/{totalPages} {t("页")}</span></div>
+    {catalog&&directory.message&&<p role="status">{directory.message}</p>}
+    {catalog&&directory.error&&<div className="management-error" role="alert">{directory.error}</div>}
     {error&&<div className="management-error">! {t(error)}</div>}
-    <div className="table-scroll"><table className="location-management-table"><thead><tr><th data-ui-size="">{t("库位")}</th><th data-ui-size="">{t("类型")}</th><th data-ui-size="">{t("区域")}</th><th data-ui-size="">{t("托盘容量")}</th><th data-ui-size="">{t("已占用")}</th><th data-ui-size="">{t("可用")}</th><th data-ui-size="">{t("操作")}</th></tr></thead><tbody>{visibleRows.map(location=>{const editing=draft?.locationId===location.id;return <tr key={location.id}><td>{editing?<input value={draft.code} onChange={e=>setDraft({...draft,code:e.target.value.toUpperCase()})}/>:<b className="managed-location-code">{location.code}</b>}</td><td><span className={`location-type-badge ${location.type}`}>{t(locationTypeLabel(location.type))}</span></td><td>{editing?<input value={draft.zone} onChange={e=>setDraft({...draft,zone:e.target.value.toUpperCase()})}/>:location.zone}</td><td>{editing?<input type="number" min="1" max="999" value={draft.capacity} onChange={e=>setDraft({...draft,capacity:e.target.value})}/>:<strong>{location.capacity}</strong>}</td><td>{location.palletCount}</td><td><b className="available-count">{availableLocationSlots(location)}</b></td><td><div className="management-actions">{editing?<><button disabled={busy} onClick={save} data-ui-size="">{t("保存")}</button><button onClick={()=>setDraft(null)} data-ui-size="">{t("取消")}</button></>:<button onClick={()=>{setDraft({locationId:location.id,originalCode:location.code,originalType:location.type,code:location.code,zone:location.zone,capacity:String(location.capacity)});setAdding(false);setError("")}} data-ui-size="">{t("编辑")}</button>}</div></td></tr>})}</tbody></table></div>
+    <div className="table-scroll"><table className="location-management-table">{catalog?<><thead><tr>{catalogHeaders.map(header=><th key={header}>{t(header.split("/")[1])}</th>)}</tr></thead>
+      <tbody>{directory.rows.map(row=><tr key={row.code}><td><b className="managed-location-code">{row.code}</b></td><td>{row.kind||"—"}</td><td>{row.zone||"—"}</td><td>{row.area||"—"}</td><td>{row.display_priority??"—"}</td><td>{row.pick_priority??"—"}</td></tr>)}</tbody></>:<><thead><tr><th data-ui-size="">{t("库位")}</th><th data-ui-size="">{t("类型")}</th><th data-ui-size="">{t("区域")}</th><th data-ui-size="">{t("托盘容量")}</th><th data-ui-size="">{t("已占用")}</th><th data-ui-size="">{t("可用")}</th><th data-ui-size="">{t("操作")}</th></tr></thead><tbody>{visibleRows.map(location=>{const editing=draft?.locationId===location.id;return <tr key={location.id}><td>{editing?<input value={draft.code} onChange={e=>setDraft({...draft,code:e.target.value.toUpperCase()})}/>:<b className="managed-location-code">{location.code}</b>}</td><td><span className={`location-type-badge ${location.type}`}>{t(locationTypeLabel(location.type))}</span></td><td>{editing?<input value={draft.zone} onChange={e=>setDraft({...draft,zone:e.target.value.toUpperCase()})}/>:location.zone}</td><td>{editing?<input type="number" min="1" max="999" value={draft.capacity} onChange={e=>setDraft({...draft,capacity:e.target.value})}/>:<strong>{location.capacity}</strong>}</td><td>{location.palletCount}</td><td><b className="available-count">{availableLocationSlots(location)}</b></td><td><div className="management-actions">{editing?<><button disabled={busy} onClick={save} data-ui-size="">{t("保存")}</button><button onClick={()=>setDraft(null)} data-ui-size="">{t("取消")}</button></>:<button onClick={()=>{setDraft({locationId:location.id,originalCode:location.code,originalType:location.type,code:location.code,zone:location.zone,capacity:String(location.capacity)});setAdding(false);setError("")}} data-ui-size="">{t("编辑")}</button>}</div></td></tr>})}</tbody></>}</table></div>
     <div className="location-pagination"><span>{t("每页最多")} {pageSize} {t("个库位")}</span><div><button disabled={page<=1} onClick={()=>setPage(value=>Math.max(1,value-1))} data-ui-size="">{t("上一页")}</button><b>{page} / {totalPages}</b><button disabled={page>=totalPages} onClick={()=>setPage(value=>Math.min(totalPages,value+1))} data-ui-size="">{t("下一页")}</button></div></div>
   </section>;
 }

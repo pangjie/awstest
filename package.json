@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0",
-    "dev:local": "next dev --hostname 127.0.0.1",
+    "dev:local": "next dev --webpack --hostname 127.0.0.1",
     "build": "next build",
     "start": "next start --hostname 0.0.0.0",
     "test": "node --test",
@@ -42,6 +42,9 @@
     "typescript": "5.9.3"
   },
   "overrides": {
-    "uuid": "11.1.1"
+    "uuid": "11.1.1",
+    "exceljs": {
+      "unzipper": "0.12.5"
+    }
   }
 }
