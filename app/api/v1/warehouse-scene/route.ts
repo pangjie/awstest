@@ -25,11 +25,19 @@ export async function GET(request:Request){
       CASE WHEN p.status='in_task' THEN '作业中' ELSE '在库' END AS status
       FROM pallets p JOIN locations l ON l.id=p.location_id JOIN skus s ON s.id=p.sku_id
       WHERE l.type='reserve' AND p.status IN ('in_stock','in_task') ORDER BY l.code,p.id`)).rows;
-    const skus=[...new Set([...inventory,...stock].map(r=>r.sku.toUpperCase()))];
+    // The inspector supports stock labels containing several SKU codes.
+    const skus = new Set<string>();
+    for (const row of [...inventory, ...stock]) {
+      const code = row.sku.trim().toUpperCase();
+      skus.add(code);
+      for (const part of code.split(/[\/|,，;；]+/)) {
+        if (part.trim()) skus.add(part.trim());
+      }
+    }
     const master=(await db.query(`SELECT code AS sku,client,product_name AS product,
       details->>'omsLength' AS length,details->>'omsWidth' AS width,details->>'omsHeight' AS height,
       details->>'omsSizeUnit' AS unit,details->>'omsWeight' AS weight,details->>'omsWeightUnit' AS "weightUnit"
-      FROM sku_catalog WHERE active AND upper(code)=ANY($1::text[])`,[skus])).rows;
+      FROM sku_catalog WHERE active AND upper(code)=ANY($1::text[])`,[[...skus]])).rows;
     const relevant=[...new Set([...inventory,...stock].map(r=>r.location))];
     const locations=(await db.query("SELECT code,kind,zone,area,display_priority,pick_priority FROM warehouse_location_catalog WHERE code=ANY($1::text[])",[relevant])).rows;
     await db.query("COMMIT");
