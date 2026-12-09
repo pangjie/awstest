@@ -1216,21 +1216,31 @@
     }
   }
 
-  function getSkuSpec(sku) {
+  function findSkuRecord(records, sku) {
     const key = skuSpecKey(sku);
     if (!key) return null;
-    const direct = skuSpecLookup.get(key);
-    if (direct) return { dims: direct.dims.slice(), weight: direct.weight };
-    const parts = String(sku).split(/[\/|,，;；]+/).map((part) => part.trim()).filter(Boolean);
-    for (let i = 0; i < parts.length; i += 1) {
-      const found = skuSpecLookup.get(skuSpecKey(parts[i]));
-      if (found) return { dims: found.dims.slice(), weight: found.weight };
+    const direct = records.get(key);
+    if (direct) return direct;
+    for (const part of key.split(/[\/|,，;；]+/)) {
+      const record = records.get(part.trim());
+      if (record) return record;
     }
     return null;
   }
 
+  function getSkuSpec(sku) {
+    const spec = findSkuRecord(skuSpecLookup, sku);
+    return spec ? { dims: spec.dims.slice(), weight: spec.weight } : null;
+  }
+
   function skuSpecForLine(line) {
-    return normalizeSkuSpec(line) || getSkuSpec(line && (line.sku || line.label));
+    const sku = line?.sku || line?.label;
+    const master = findSkuRecord(snapshotSkuRecords, sku);
+    const embedded = normalizeSkuSpec(line) || getSkuSpec(sku);
+    return {
+      dims: master?.dimsMm ?? embedded?.dims ?? null,
+      weight: master?.weightKg ?? embedded?.weight ?? null
+    };
   }
 
   function skuSpecCoverage() {
@@ -4321,6 +4331,7 @@
   let skuSpecBuiltin = new Map();
   let skuSpecOverrides = new Map();
   let skuSpecLookup = new Map();
+  const snapshotSkuRecords = new Map();
   let skuSpecBuiltinMeta = { version: "", source: "", updatedAt: "" };
   let selected = { cargoId: null, layerId: null };
   let selectedShelfUnit = null;
@@ -10903,22 +10914,20 @@
     dom.cargoSkuList.innerHTML = entries.map((entry) => {
       const spec = entry.spec;
       const long = String(entry.sku).length >= 10 ? " is-long" : "";
-      const dimsText = spec ? spec.dims.join("×") : "";
-      const dimsClass = dimsText.length > 12 ? " is-long-spec" : "";
-      const specHtml = spec
-        ? '<div class="sku-ticket-spec">' +
-            '<div class="sku-spec-row">' +
-              '<span class="sku-spec-key">尺寸</span><span class="sku-spec-unit">mm</span>' +
-              '<span class="sku-spec-value' + dimsClass + '"><b>' + escapeHtml(String(spec.dims[0])) + '</b>×' +
-                escapeHtml(String(spec.dims[1])) + '×' + escapeHtml(String(spec.dims[2])) + '</span>' +
-            '</div>' +
-            '<div class="sku-spec-row">' +
-              '<span class="sku-spec-key">重量</span><span class="sku-spec-unit">kg</span>' +
-              '<span class="sku-spec-value"><b>' + escapeHtml(String(spec.weight)) + '</b></span>' +
-            '</div>' +
-          '</div>'
-        : "";
-      return '<div class="sku-ticket' + (spec ? " has-spec" : "") + '">' +
+      const dims = spec?.dims?.map(value => Number(value.toFixed(1)));
+      const weight = spec?.weight;
+      const dimsClass = dims && dims.join("×").length > 12 ? " is-long-spec" : "";
+      const dimsHtml = dims ? '<b>' + dims[0] + '</b>×' + dims[1] + '×' + dims[2] : '—';
+      const specHtml = '<div class="sku-ticket-spec">' +
+        '<div class="sku-spec-row">' +
+          '<span class="sku-spec-key">尺寸</span><span class="sku-spec-unit">mm</span>' +
+          '<span class="sku-spec-value' + dimsClass + '">' + dimsHtml + '</span>' +
+        '</div>' +
+        '<div class="sku-spec-row">' +
+          '<span class="sku-spec-key">重量</span><span class="sku-spec-unit">kg</span>' +
+          '<span class="sku-spec-value"><b>' + (weight == null ? '—' : Number(weight.toFixed(3))) + '</b></span>' +
+        '</div></div>';
+      return '<div class="sku-ticket has-spec">' +
         '<div class="sku-ticket-main">' +
           '<div class="sku-ticket-sku' + long + '">' + escapeHtml(entry.sku) + '</div>' +
           '<div class="sku-ticket-loc">' + escapeHtml(entry.location || "") + '</div>' +
@@ -17192,17 +17201,24 @@
     }catch(e){showToast(e.message,"error","!");savingLayout=false}
   }
   function useSnapshot(){
-    const specBySku=new Map();
+    snapshotSkuRecords.clear();
     const lengthUnits={mm:1,"毫米":1,cm:10,"厘米":10,m:1000,"米":1000,in:25.4,inch:25.4,inches:25.4,"英寸":25.4};
     const massUnits={kg:1,"千克":1,"公斤":1,g:.001,"克":.001,lb:.45359237,lbs:.45359237,"磅":.45359237,oz:.028349523125};
+    // WMS exports may label either field with a unit pair such as 公制 (cm/kg).
+    function scaleFor(label, units) {
+      const tokens = String(label ?? "").toLowerCase().split(/[\s/／()（）]+/);
+      const token = tokens.find(part => Object.hasOwn(units, part));
+      return units[token] ?? NaN;
+    }
     for(const s of snapshot.master){
-      const scale=lengthUnits[String(s.unit).trim().toLowerCase()];
+      const scale = scaleFor(s.unit, lengthUnits);
+      const weight = Number(s.weight) * scaleFor(s.weightUnit, massUnits);
       const dims=[s.length,s.width,s.height].map(v=>Number(v)*scale);
       const customer=parseCustomerIdentity(s.client);
       const customerCode=customer.code||String(s.client||"").trim().toUpperCase();
       const record={sku:s.sku,customerCode,customer:customer.name,productName:s.product,
-        dimsMm:dims.every(n=>Number.isFinite(n)&&n>0)?dims:null,weightKg:Number(s.weight)*massUnits[String(s.weightUnit).trim().toLowerCase()]||null};
-      specBySku.set(s.sku.toUpperCase(),record);
+        dimsMm:dims.every(n=>Number.isFinite(n)&&n>0)?dims:null,weightKg:Number.isFinite(weight) && weight > 0 ? weight : null};
+      snapshotSkuRecords.set(skuSpecKey(s.sku),record);
       dataWorkspace.skuMaster.set(s.sku.toUpperCase()+"|"+customerCode,record);
     }
     dataWorkspace.active=true;
@@ -17212,7 +17228,7 @@
       return {...row,customerCode:code,masterKey:row.sku.toUpperCase()+"|"+code};
     });
     dataWorkspace.stockRows=snapshot.stock.map(row=>{
-      const spec=specBySku.get(row.sku.toUpperCase());
+      const spec=findSkuRecord(snapshotSkuRecords, row.sku);
       return {...row,lengthMm:spec?.dimsMm?.[0],widthMm:spec?.dimsMm?.[1],heightMm:spec?.dimsMm?.[2],weightKg:spec?.weightKg};
     });
     buildWarehouseSandbox();
