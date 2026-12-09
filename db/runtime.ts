@@ -2,7 +2,7 @@ import { getPool } from "./index";
 import { ALL_PAGE_KEYS } from "../lib/page-permissions";
 
 let schemaInitialization:Promise<void>|null=null;
-const POSTGRES_RUNTIME_SCHEMA_VERSION=1008;
+const POSTGRES_RUNTIME_SCHEMA_VERSION=1009;
 const SCHEMA_LOCK="aws-miniflow-neiku-schema";
 const PAGE_PERMISSION_DEFAULT_SQL=`ARRAY[${ALL_PAGE_KEYS.map(key=>`'${key}'`).join(",")}]::TEXT[]`;
 
@@ -51,6 +51,14 @@ async function initializeRuntimeSchema() {
         zone TEXT NOT NULL,
         capacity INTEGER NOT NULL DEFAULT 1 CHECK (capacity BETWEEN 1 AND 999),
         status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','occupied'))
+      );
+      CREATE TABLE IF NOT EXISTS inventory_snapshots (
+        warehouse TEXT PRIMARY KEY, entries JSONB NOT NULL, imported_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        imported_by TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS inventory_single_site ON inventory_snapshots ((true));
+      CREATE TABLE IF NOT EXISTS warehouse_scene_layout (
+        id INTEGER PRIMARY KEY CHECK (id=1), revision INTEGER NOT NULL, layout JSONB NOT NULL
       );
       CREATE TABLE IF NOT EXISTS warehouse_location_catalog (
         code TEXT PRIMARY KEY, kind TEXT NOT NULL, zone TEXT NOT NULL, area TEXT NOT NULL,

@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07131c">
+  <title>OZM LLC · NJ仓动态沙盘 / 库区编辑</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23081117'/%3E%3Cpolygon points='16,4 28,10 16,16 4,10' fill='%2382e0b7'/%3E%3Cpolygon points='4,10 16,16 16,28 4,22' fill='%23b9824d'/%3E%3Cpolygon points='28,10 16,16 16,28 28,22' fill='%23dfae6b'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/warehouse-scene/style.css">
+  <link rel="stylesheet" href="/warehouse-scene/refined.css">
+  <link rel="stylesheet" href="/warehouse-scene/workspace.css">
+  <link rel="stylesheet" href="/warehouse-scene/modern.css">
+<link rel="stylesheet" href="/warehouse-scene/integration.css"></head>
+<body>
+  <div id="app" class="app">
+    <div class="ambient-bg" aria-hidden="true">
+      <div class="ambient-glow ambient-glow--one"></div>
+      <div class="ambient-glow ambient-glow--two"></div>
+      <div class="ambient-grid"></div>
+      <div class="ambient-word">NJ DYNAMIC SANDBOX</div>
+    </div>
+
+
+    <main id="stage" class="stage" aria-label="OZM LLC NJ仓动态沙盘">
+      <canvas id="scene" aria-label="3D 仓库场景"></canvas>
+      <div class="scene-scanlines" aria-hidden="true"></div>
+      <div class="scene-vignette" aria-hidden="true"></div>
+    </main>
+
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none">
+            <defs>
+              <linearGradient id="brandTop" x1="8" y1="8" x2="38" y2="24" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#a3f0cc"/><stop offset="1" stop-color="#5fc29b"/>
+              </linearGradient>
+              <linearGradient id="brandLeft" x1="6" y1="18" x2="24" y2="42" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#c08b55"/><stop offset="1" stop-color="#8a5a34"/>
+              </linearGradient>
+              <linearGradient id="brandRight" x1="24" y1="18" x2="42" y2="42" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#efc98b"/><stop offset="1" stop-color="#c58f52"/>
+              </linearGradient>
+            </defs>
+            <polygon points="24,4 43,14 24,24 5,14" fill="url(#brandTop)"/>
+            <polygon points="5,14 24,24 24,44 5,34" fill="url(#brandLeft)"/>
+            <polygon points="43,14 24,24 24,44 43,34" fill="url(#brandRight)"/>
+            <polygon points="24,24 43,14 43,18.5 24,28.5" fill="#ffc857"/>
+            <polygon points="7,30 14,26 14,30 7,34" fill="#f3e4c7" opacity=".9"/>
+            <polyline points="24,24 24,44" stroke="#f6e4c3" stroke-opacity=".28" stroke-width="1"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <div class="brand-title">OZM LLC <span class="brand-cn">NJ仓动态沙盘</span></div>
+          <div class="brand-sub"><span class="brand-dot"></span> NJ DYNAMIC SANDBOX</div>
+        </div>
+      </div>
+
+      <div id="modeIndicator" class="mode-indicator" hidden>
+        <span class="mode-indicator-dot"></span>
+        ZONE EDITOR <i>/</i> 库区编辑
+      </div>
+
+      <div id="topMetrics" class="top-metrics" aria-label="仓库统计">
+        <div class="metric">
+          <span class="metric-label">PALLETS</span>
+          <strong id="statPallets">00</strong>
+        </div>
+        <span class="metric-sep"></span>
+        <div class="metric">
+          <span class="metric-label">CARGO</span>
+          <strong id="statCargo">00</strong>
+        </div>
+        <span class="metric-sep"></span>
+        <div class="metric">
+          <span class="metric-label">FREE SLOTS</span>
+          <strong id="statFree">00</strong>
+        </div>
+
+      </div>
+
+      <div class="top-actions">
+        <div class="live-pill"><span class="live-dot"></span>LIVE <time id="snapshotTime" title="库存快照日期（美东）"></time></div>
+        <div class="display-menu-anchor">
+          <button id="actorsToggleBtn" class="actors-toggle display-menu-trigger" type="button" aria-haspopup="true" aria-expanded="false" aria-label="打开显示图层设置">
+            <span class="actors-toggle-icon" aria-hidden="true">◫</span>
+            <span class="actors-toggle-copy"><strong>显示图层</strong><small>VIEW LAYERS</small></span>
+            <span class="display-menu-caret" aria-hidden="true">⌄</span>
+          </button>
+          <div id="displayToggleMenu" class="display-toggle-menu" role="group" aria-label="显示图层开关" hidden>
+            <div class="display-toggle-head">
+              <span class="eyebrow">DISPLAY LAYERS</span>
+              <strong>显示图层</strong>
+            </div>
+            <div class="display-toggle-rows">
+              <label class="display-toggle-row">
+                <span class="display-toggle-copy"><strong>动态作业</strong><small>LIVE CREW · 拣货员 / 叉车 / 扫描员</small></span>
+                <input id="displayActorsToggle" type="checkbox" checked>
+                <span class="display-toggle-switch" aria-hidden="true"></span>
+              </label>
+              <label class="display-toggle-row">
+                <span class="display-toggle-copy"><strong>地坪标签</strong><small>FLOOR TAGS · 库区与地坪文字</small></span>
+                <input id="displayFloorTagsToggle" type="checkbox" checked>
+                <span class="display-toggle-switch" aria-hidden="true"></span>
+              </label>
+            </div>
+            <div class="display-toggle-note">更多显示项可继续添加到这个列表。</div>
+          </div>
+        </div>
+        <button id="mobileAddBtn" class="top-btn top-btn--mobile" type="button" aria-label="添加托盘">+ 托盘</button>
+        <button id="discardLayout" class="plan-btn" type="button">放弃编辑</button>
+        <button id="editorToggleBtn" class="plan-btn" type="button" aria-label="进入库区编辑">
+          <span class="plan-btn-icon" aria-hidden="true">▦</span>
+          <span id="editorToggleLabel">库区编辑</span>
+        </button>
+        <button id="helpBtn" class="icon-btn" type="button" aria-label="查看操作说明" title="操作说明 (?)">?</button>
+        <button id="resetBtn" class="icon-btn icon-btn--reset" type="button" aria-label="重置仓库" title="重置仓库">↺</button>
+      </div>
+    </header>
+
+    <!-- Operation mode: unified collapsible work panel ------------------------ -->
+    <aside id="opUnifiedPane" class="panel op-unified" aria-label="仓库作业菜单">
+      <div class="op-unified-head">
+        <div class="op-unified-title">
+          <span class="eyebrow">OPERATIONS · NJ仓</span>
+          <h2>仓库作业</h2>
+        </div>
+        <button id="opCollapseBtn" class="op-unified-collapse" type="button" aria-label="收起作业菜单" title="收起作业菜单">
+          <span aria-hidden="true">⟨</span>
+        </button>
+      </div>
+
+      <div class="op-unified-body">
+        <section id="opLeftPane" class="op-pane op-tab-panel" hidden aria-label="货物与库区平面" role="tabpanel">
+          <div class="panel-head">
+            <div>
+              <span class="eyebrow">CARGO BAY · REPLENISH</span>
+              <h1 class="panel-title">货物补货</h1>
+            </div>
+            <span class="panel-index">01</span>
+          </div>
+
+          <div class="section-label"><span>标准托盘</span><span class="section-hint">STANDARD LOAD</span></div>
+          <div id="cargoTypeList" class="cargo-list" role="group" aria-label="补货货物"></div>
+
+          <button id="addPalletBtn" class="primary-btn" type="button">
+            <span class="btn-plus">+</span>
+            <span class="btn-copy"><span>投放新托盘</span><small>PLACE PALLET · <kbd>N</kbd></small></span>
+            <span class="btn-arrow" aria-hidden="true">→</span>
+          </button>
+
+          <div class="capacity-block">
+            <div class="capacity-top">
+              <span>GRID OCCUPANCY</span>
+              <strong><span id="slotUsed">00</span><span class="capacity-total"> / <span id="slotTotal">00</span></span></strong>
+            </div>
+            <div class="capacity-bar"><span id="capacityFill"></span></div>
+            <div class="capacity-caption">
+              <span id="capacityText">0% 已占用</span>
+              <span id="gridSizeText">14 × 10 格</span>
+            </div>
+          </div>
+
+          <div class="panel-rule"></div>
+
+          <div class="mini-head">
+            <div>
+              <span class="eyebrow">LAYOUT / 平面图</span>
+              <h2 class="mini-title">NJ仓平面图</h2>
+            </div>
+            <span class="mini-tag">CLICK TO LOCATE</span>
+          </div>
+          <div class="minimap-frame">
+            <canvas id="minimap" width="512" height="340" aria-label="仓库平面图"></canvas>
+            <div class="minimap-corner minimap-corner--tl"></div>
+            <div class="minimap-corner minimap-corner--br"></div>
+          </div>
+          <div id="floorLegend" class="map-legend"></div>
+
+          <button id="leftEditorBtn" class="secondary-btn edit-cta" type="button">
+            <span aria-hidden="true">▦</span> 库区编辑
+          </button>
+        </section>
+
+        <aside id="opInspector" class="op-pane op-tab-panel is-active" aria-label="货物详情" role="tabpanel">
+          <div class="panel-head panel-head--tight">
+            <div>
+              <span id="opInspectorEyebrow" class="eyebrow">CARGO INSPECTOR</span>
+              <h2 id="opInspectorTitle" class="panel-title">货物详情</h2>
+            </div>
+            <span id="inspectorSideTag" class="side-tag">READY</span>
+          </div>
+
+          <div id="emptyState" class="empty-state" hidden>
+            <div class="empty-glyph" aria-hidden="true"><span></span><span></span><span></span></div>
+            <h3>尚未选择货物</h3>
+            <p>点击仓库中的某一层托盘；新增货物请在库区编辑中投放。</p>
+            <button id="emptyAddBtn" class="secondary-btn" type="button">+ 投放托盘</button>
+          </div>
+
+          <div id="shelfUnitState" class="shelf-unit-state" hidden>
+            <div class="compact-id-row">
+              <span class="section-kicker">SHELF UNIT / 小货架单元</span>
+              <strong id="shelfUnitId">SHELF-000</strong>
+              <span class="compact-id-sep"></span>
+              <span id="shelfUnitBay" class="shelf-unit-bay-label">第 01 段</span>
+            </div>
+
+            <div class="shelf-unit-title-row">
+              <div>
+                <span class="identity-en">READ-ONLY UNIT INSPECTION</span>
+                <h3 id="shelfUnitTitle">小货架单元</h3>
+              </div>
+            </div>
+
+            <div id="shelfUnitGrid" class="shelf-unit-grid"></div>
+          </div>
+
+          <div id="cargoSkuState" class="cargo-sku-state" hidden>
+            <div id="cargoSkuList" class="cargo-sku-list"></div>
+          </div>
+
+          <div id="selectedState" class="selected-state">
+            <div class="compact-id-row">
+              <span class="section-kicker">STACK</span>
+              <strong id="selCargoId">STK-000</strong>
+              <span class="compact-id-sep"></span>
+            </div>
+
+            <div class="cargo-identity">
+              <span id="selSwatch" class="cargo-swatch cargo-swatch--kraft"></span>
+              <div class="identity-copy">
+                <span id="selTypeEn" class="identity-en">STANDARD CARTON</span>
+                <h3 id="selTypeName">标准纸箱</h3>
+                <span id="selLayerId" class="identity-sku">PLT-0000 / LAYER 01</span>
+              </div>
+              <span id="selLocation" class="location-chip">R1C1</span>
+            </div>
+
+            <div id="autoCargoItems" class="auto-cargo-items" hidden></div>
+
+            <div class="tag-block">
+              <div class="tag-head">
+                <span class="section-kicker">CARGO ATTRIBUTES / 属性标签</span>
+                <span id="tagCount" class="tag-count">0 TAGS</span>
+              </div>
+              <div id="tagList" class="tag-list"></div>
+              <div id="tagPresets" class="tag-presets" role="group" aria-label="快速添加货物属性"></div>
+              <form id="tagForm" class="tag-form">
+                <input id="tagInput" type="text" maxlength="12" autocomplete="off" placeholder="输入自定义标签…" aria-label="自定义货物标签">
+                <button id="tagAddBtn" type="submit" aria-label="添加标签">+</button>
+              </form>
+            </div>
+
+            <div class="readout-grid">
+              <div class="readout">
+                <span>LAYER HEIGHT</span>
+                <strong id="selHeight">1.30<small>m</small></strong>
+              </div>
+              <div class="readout">
+                <span>STACK</span>
+                <strong id="selLevels">1<small>托</small></strong>
+              </div>
+              <div class="readout">
+                <span>GROSS WT.</span>
+                <strong id="selWeight">390<small>kg</small></strong>
+              </div>
+            </div>
+
+            <div class="height-control">
+              <div class="height-control-head">
+                <div>
+                  <span class="section-kicker">SELECTED LAYER HEIGHT / 固定四档</span>
+                  <strong>所选层高度 <span id="heightValue">0.90 m</span></strong>
+                </div>
+              </div>
+              <div id="heightPresetGrid" class="pallet-preset-grid" role="group" aria-label="托盘箱层高度">
+                <button class="pallet-preset" type="button" data-pallet-height="0.45"><b>1×</b><span>0.45m</span></button>
+                <button class="pallet-preset is-active" type="button" data-pallet-height="0.90"><b>2×</b><span>0.90m</span></button>
+                <button class="pallet-preset" type="button" data-pallet-height="1.35"><b>3×</b><span>1.35m</span></button>
+                <button class="pallet-preset" type="button" data-pallet-height="1.80"><b>4×</b><span>1.80m</span></button>
+              </div>
+              <small class="height-note">每层固定 2×2 四箱；档位代表箱层数量，箱体不拉伸。</small>
+            </div>
+
+            <div class="layers-head">
+              <span class="section-kicker">STACK LAYERS / 点击切换层级</span>
+              <span id="layerLimit" class="layers-limit">1 / 3</span>
+            </div>
+            <div id="layerList" class="layer-list"></div>
+
+            <div class="detail-actions">
+              <button id="addLayerBtn" class="action-btn action-btn--accent" type="button">↑ 叠一层</button>
+              <button id="removeLayerBtn" class="action-btn" type="button">- 移除本层</button>
+              <button id="deleteCargoBtn" class="action-btn action-btn--danger" type="button" aria-label="移除整叠货物" title="移除整叠">×</button>
+            </div>
+            <div class="save-state"><span class="save-dot"></span><span id="saveLabel">AUTO SAVE / SYNCED</span></div>
+          </div>
+        </aside>
+      </div>
+    </aside>
+
+    <canvas id="opSearchFiberLayer" class="op-search-fiber-layer" aria-hidden="true"></canvas>
+
+    <aside id="opSearchDock" class="panel op-search-dock" aria-label="SKU 与客户代码搜索">
+      <div class="op-search-head">
+        <div class="op-search-title">
+          <span class="eyebrow">FIND · BIN / SKU / CUSTOMER</span>
+          <h2>查找库位</h2>
+        </div>
+        <button id="opSearchCollapseBtn" class="op-search-collapse" type="button" aria-label="收起搜索面板" title="收起搜索面板">
+          <span aria-hidden="true">−</span>
+        </button>
+      </div>
+      <div id="opSearchBody" class="op-search-body">
+        <div class="op-search-input-wrap">
+          <span class="op-search-icon" aria-hidden="true">⌕</span>
+          <input id="opSearchInput" type="search" autocomplete="off" spellcheck="false" placeholder="搜索 SKU 或客户代码…" aria-label="搜索 SKU 或客户代码">
+          <button id="opSearchClearBtn" class="op-search-clear" type="button" aria-label="清空搜索" hidden>×</button>
+        </div>
+        <div id="opSearchStatus" class="op-search-status">输入 SKU 或客户代码，支持模糊匹配。</div>
+        <div id="opSearchList" class="op-search-list" role="list" hidden></div>
+        <div id="opSearchFooter" class="op-search-footer" hidden>
+          <div class="op-search-selected-copy">
+            <span id="opSearchSelectedLabel">已选 0 项</span>
+            <small id="opSearchFiberHint">勾选结果后显示脉冲光纤</small>
+          </div>
+          <label class="op-search-toggle">
+            <input id="opSearchFiberToggle" type="checkbox" checked>
+            <span>光纤</span>
+          </label>
+          <button id="opSearchClearSelectionBtn" class="op-search-clear-selection" type="button">清空</button>
+        </div>
+      </div>
+    </aside>
+
+    <button id="opPanelLauncher" class="op-panel-launcher" type="button" hidden aria-label="展开仓库作业菜单" title="展开仓库作业菜单">
+      <span aria-hidden="true">☰</span><small>作业</small>
+    </button>
+
+    <!-- Editor mode: tools ------------------------------------------------------ -->
+    <section id="editorLeftPane" class="panel panel--left editor-pane" aria-label="库区编辑工具" hidden>
+      <div class="panel-head">
+        <div>
+          <span class="eyebrow">ZONE BUILDER</span>
+          <h1 class="panel-title">库区编辑</h1>
+        </div>
+        <div class="editor-head-actions">
+          <button id="binEditBtn" class="editor-bin-btn" type="button" aria-label="编辑地坪库位编码">库位编码</button>
+          <button id="clearAllBtn" class="editor-clear-btn" type="button" aria-label="清空库区内所有物体和地坪">清空所有</button>
+          <span class="panel-index">02</span>
+        </div>
+      </div>
+      <p class="editor-intro">在 1.6m 方格上规划地坪与设施。所有物体自动吸附到格子，货架中心线吸附到交接线并向两侧各占 1 格。</p>
+      <div class="editor-project-row">
+        <button id="dataFilesBtn" class="project-file-btn data-files-btn" type="button">数据文件</button>
+        <button id="exportLayoutBtn" class="project-file-btn" type="button" hidden>导出库区</button>
+        <button id="importLayoutBtn" class="project-file-btn" type="button" hidden>导入库区</button>
+        <button id="autoLoadBtn" class="project-file-btn auto-load-btn" type="button" hidden>自动装载</button>
+        <button id="skuSpecBtn" class="project-file-btn" type="button" hidden>SKU 规格</button>
+        <input id="importLayoutFile" type="file" accept=".json,application/json" hidden>
+        <span id="editorSaveStatus" class="editor-save-status">自动保存 · 本机</span>
+      </div>
+      <button id="editorPropsBtn" class="editor-mobile-tab" type="button">
+        <span>属性 / 调整</span><span aria-hidden="true">→</span>
+      </button>
+
+      <div class="editor-tool-row">
+        <button id="selectToolBtn" class="editor-tool-btn is-active" type="button">
+          <span class="tool-ico">◎</span><span><strong>选择 / 移动</strong><small>拖动已放置物体</small></span>
+        </button>
+      </div>
+
+      <div id="binLocationLibrary" class="bin-location-library" hidden>
+        <div class="bin-location-heading">
+          <div>
+            <span class="section-kicker">LOCATION DIRECTORY / 库位目录</span>
+            <strong>库位编码</strong>
+          </div>
+          <span id="binLocationTotal" class="bin-location-total">0</span>
+        </div>
+        <div class="bin-location-tabs" role="tablist" aria-label="库位绑定状态">
+          <button type="button" data-bin-location-tab="bound" role="tab" aria-selected="false">已完成绑定 <b id="binBoundCount">0</b></button>
+          <button type="button" data-bin-location-tab="unbound" role="tab" aria-selected="true" class="is-active">尚未绑定 <b id="binUnboundCount">0</b></button>
+        </div>
+        <label class="bin-location-search">
+          <span aria-hidden="true">⌕</span>
+          <input id="binLocationSearch" type="search" autocomplete="off" placeholder="搜索库位编码…" aria-label="搜索库位编码">
+        </label>
+        <div class="bin-location-selection">
+          <span>已选 <strong id="binPendingCountLeft">0</strong> 个未绑定</span>
+          <button id="binLocationSelectPageBtn" type="button">全选本页</button>
+          <button id="binLocationClearSelectedBtn" type="button">清空</button>
+        </div>
+        <div id="binLocationList" class="bin-location-list" role="list"></div>
+        <div class="bin-location-pager">
+          <button id="binLocationPrev" type="button" aria-label="上一页">‹</button>
+          <span id="binLocationPage">1 / 1</span>
+          <button id="binLocationNext" type="button" aria-label="下一页">›</button>
+        </div>
+        <small class="bin-location-hint">在「尚未绑定」中勾选一个或多个库位，再到右侧选择地坪并点击绑定。</small>
+      </div>
+
+      <div id="assetLibraryLabel" class="section-label section-label--spaced"><span>素材库</span><span class="section-hint">ASSET LIBRARY</span></div>
+      <div id="assetCategoryBar" class="asset-category-bar" role="tablist" aria-label="素材分类"></div>
+      <div id="objectPalette" class="object-palette" role="group" aria-label="可放置物体"></div>
+
+      <div id="gridSizeLabel" class="section-label section-label--spaced"><span>网格尺寸</span><span class="section-hint">1 CELL = 1.6M · MAX 100×100</span></div>
+      <div class="grid-resize">
+        <div class="grid-resize-row">
+          <span>列 / COLS</span>
+          <div class="grid-stepper">
+            <button type="button" data-grid="cols" data-delta="-1" aria-label="减少一列">-</button>
+            <input id="gridCols" type="number" min="8" max="100" step="1" value="14" inputmode="numeric" aria-label="网格列数">
+            <button type="button" data-grid="cols" data-delta="1" aria-label="增加一列">+</button>
+          </div>
+        </div>
+        <div class="grid-resize-row">
+          <span>行 / ROWS</span>
+          <div class="grid-stepper">
+            <button type="button" data-grid="rows" data-delta="-1" aria-label="减少一行">-</button>
+            <input id="gridRows" type="number" min="6" max="100" step="1" value="10" inputmode="numeric" aria-label="网格行数">
+            <button type="button" data-grid="rows" data-delta="1" aria-label="增加一行">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="editor-note">
+        <span class="tip-icon">↳</span>
+        <p>货架沿网格交接线放置；操作台、托盘等家具放入格子。货架和地坪只在库区编辑中修改；运营视图只读，不抓取和修改任何物体。按住 <b>⌘ / Ctrl</b> 点击可多选，<b>⌘ / Ctrl + C</b> 复制、<b>⌘ / Ctrl + V</b> 粘贴。右键拖动画面可旋转视角；中键、Shift+右键或底部平移按钮可移动画面。</p>
+      </div>
+
+      <button id="editorDoneBtn" class="primary-btn" type="button">
+        <span class="btn-plus">OK</span>
+        <span class="btn-copy"><span>完成编辑</span><small>BACK TO OPERATIONS</small></span>
+        <span class="btn-arrow" aria-hidden="true">→</span>
+      </button>
+    </section>
+
+    <!-- Editor mode: properties ------------------------------------------------- -->
+    <aside id="editorRightPane" class="panel panel--right editor-pane" aria-label="编辑属性" hidden>
+      <div class="panel-head panel-head--tight">
+        <div>
+          <span class="eyebrow">PROPERTIES / 对象属性</span>
+          <h2 class="panel-title">编辑属性</h2>
+        </div>
+        <span id="editorSideTag" class="side-tag">ZONE</span>
+      </div>
+      <button id="editorToolsBtn" class="editor-mobile-tab editor-mobile-tab--back" type="button">
+        <span aria-hidden="true">←</span><span>返回工具</span>
+      </button>
+
+      <div id="editorIdle" class="editor-idle">
+        <div class="editor-idle-icon" aria-hidden="true">+</div>
+        <h3 id="editorIdleTitle">选择一种编辑工具</h3>
+        <p id="editorIdleText">左侧选择地坪属性或放置物；也可以选择“选择 / 移动”后点击仓库中的物体。</p>
+      </div>
+
+      <div id="binEditor" class="bin-editor" hidden>
+        <div class="editor-prop-head">
+          <span class="editor-prop-swatch bin-swatch" aria-hidden="true"></span>
+          <div>
+            <span class="eyebrow">BIN LOCATION / 地坪库位</span>
+            <h3>库位编码</h3>
+          </div>
+        </div>
+        <p id="binEditorMeta" class="editor-prop-meta">点击地坪选择一个或多个相连格子。</p>
+        <div class="bin-legend"><span class="bin-legend-swatch is-coded"></span>已有库位<span class="bin-legend-swatch is-selected"></span>当前选择</div>
+        <label class="bin-hide-toggle" for="binHideObjects">
+          <span class="bin-hide-copy"><strong>隐去地坪物体</strong><small>隐藏货架、托盘、家具与品牌物料，只保留地坪、高亮和 tag</small></span>
+          <input id="binHideObjects" type="checkbox" role="switch">
+          <span class="bin-switch" aria-hidden="true"></span>
+        </label>
+        <div id="binPendingBind" class="bin-pending-bind" hidden>
+          <div class="bin-pending-head"><span>待绑定库位 / PENDING</span><strong id="binPendingCountRight">0</strong></div>
+          <div id="binPendingList" class="bin-pending-list"></div>
+          <div class="orientation-buttons bin-pending-actions">
+            <button id="binBindSelectedBtn" type="button">绑定所选库位</button>
+            <button id="binClearPendingBtn" type="button">清除选择</button>
+          </div>
+        </div>
+        <div class="editor-field">
+          <div class="editor-field-head"><span>库位编码 / BIN CODE</span><strong id="binSelectionCount">0 格</strong></div>
+          <input id="binCodeInput" class="bin-code-input" type="text" maxlength="16" autocomplete="off" placeholder="例如 A-01-01">
+          <div class="orientation-buttons bin-actions">
+            <button id="binApplyBtn" type="button">绑定到所选地坪</button>
+            <button id="binRemoveBtn" type="button">移除编码</button>
+          </div>
+          <small id="binEditHint">一个库位可占用相连的多个地坪；一个地坪最多可绑定 16 个库位。编码留空时，「移除编码」会清除所选地坪的全部库位。</small>
+        </div>
+        <div class="bin-list-head"><span>所选地坪库位</span></div>
+        <div id="binCodeList" class="bin-code-list"></div>
+        <button id="binClearSelectionBtn" class="secondary-btn" type="button">清空格子选择</button>
+      </div>
+
+      <div id="editorProps" hidden>
+        <div class="editor-prop-head">
+          <span id="editorPropSwatch" class="editor-prop-swatch"></span>
+          <div>
+            <span id="editorPropEyebrow" class="eyebrow">SELECTED OBJECT</span>
+            <h3 id="editorPropTitle">双层大货架</h3>
+          </div>
+        </div>
+        <p id="editorPropMeta" class="editor-prop-meta"></p>
+
+        <div id="editLengthRow" class="editor-field" hidden>
+          <div class="editor-field-head"><span>长度 / LENGTH</span><strong id="editLengthValue">4 格</strong></div>
+          <div class="length-stepper">
+            <button type="button" id="lengthMinusBtn" aria-label="缩短">-</button>
+            <label class="length-input-wrap">
+              <input id="lengthInput" type="number" min="2" max="100" step="1" value="4" inputmode="numeric" aria-label="货架长度（格）">
+              <span>格</span>
+            </label>
+            <button type="button" id="lengthPlusBtn" aria-label="加长">+</button>
+          </div>
+          <small id="editLengthHint">按格子长度调整，自动检测占用。</small>
+        </div>
+
+        <div id="editOrientRow" class="editor-field" hidden>
+          <div class="editor-field-head"><span>朝向 / ORIENTATION</span></div>
+          <div class="orientation-buttons">
+            <button type="button" data-orient="h" id="orientHBtn">横向 ↔</button>
+            <button type="button" data-orient="v" id="orientVBtn">纵向 ↕</button>
+          </div>
+        </div>
+
+        <div id="editFootprintRow" class="editor-field" hidden>
+          <div class="editor-field-head"><span>可扩展尺寸 / FOOTPRINT</span><strong id="editFootprintValue">1 × 1 格</strong></div>
+          <div class="length-stepper">
+            <button type="button" id="footprintWidthMinusBtn" aria-label="减少宽度">-</button>
+            <label class="length-input-wrap">
+              <input id="footprintWidthInput" type="number" min="1" max="20" step="1" value="1" inputmode="numeric" aria-label="模型宽度（格）">
+              <span>宽</span>
+            </label>
+            <button type="button" id="footprintWidthPlusBtn" aria-label="增加宽度">+</button>
+          </div>
+          <div class="length-stepper">
+            <button type="button" id="footprintDepthMinusBtn" aria-label="减少深度">-</button>
+            <label class="length-input-wrap">
+              <input id="footprintDepthInput" type="number" min="1" max="20" step="1" value="1" inputmode="numeric" aria-label="模型深度（格）">
+              <span>深</span>
+            </label>
+            <button type="button" id="footprintDepthPlusBtn" aria-label="增加深度">+</button>
+          </div>
+          <small id="editFootprintHint">每个 1×1 格各放一件；调整后自动检查占用。</small>
+        </div>
+
+        <div id="newAssetOptionsRow" class="editor-field" hidden>
+          <div class="editor-field-head"><span id="newAssetOptionsTitle">型号 / STYLE</span></div>
+          <div id="newAssetOptionsGrid" class="brand-size-grid"></div>
+          <small id="newAssetOptionsHint"></small>
+        </div>
+
+        <div id="brandSetupRow" class="editor-field" hidden>
+          <div class="editor-field-head"><span>品牌尺寸 / SIZE</span><strong id="brandSizeValue">M</strong></div>
+          <div class="brand-size-grid">
+            <button type="button" data-brand-size="1x1">1×1</button>
+            <button type="button" data-brand-size="1x2">1×2</button>
+            <button type="button" data-brand-size="1x3">1×3</button>
+            <button type="button" data-brand-size="1x4">1×4</button>
+            <button type="button" data-brand-size="1x5">1×5</button>
+            <button type="button" data-brand-size="1x6">1×6</button>
+          </div>
+          <div id="brandMountBlock">
+            <div class="editor-field-head brand-mount-head"><span>安装方式 / MOUNT</span></div>
+            <div class="orientation-buttons brand-mount-buttons">
+              <button type="button" id="brandFloorBtn">落地</button>
+              <button type="button" id="brandWallBtn">墙面</button>
+              <button type="button" id="brandBoardBtn">无支架墙板</button>
+            </div>
+          </div>
+          <small id="brandSetupHint">点击地坪放置；可切换落地、墙面或无支架墙板。</small>
+        </div>
+
+        <div id="editRackWidthRow" class="editor-field" hidden>
+          <div class="editor-field-head"><span>宽度 / WIDTH</span><strong id="editRackWidthValue">2 托</strong></div>
+          <div class="orientation-buttons">
+            <button type="button" data-rack-width="1" id="rackWidth1Btn">1 托 · 单面</button>
+            <button type="button" data-rack-width="2" id="rackWidth2Btn">2 托 · 双面</button>
+          </div>
+          <small id="editRackWidthHint">1 托占 1 格深、单面取货；2 托占 2 格深、双面取货。</small>
+        </div>
+
+        <div id="editRotateRow" class="editor-field" hidden>
+          <button id="rotateObjBtn" type="button" class="secondary-btn rotate-btn">↻ 旋转 90°</button>
+        </div>
+
+        <div id="editorObjectInfo" class="editor-object-info" hidden></div>
+
+        <div id="editorCargoHeightBlock" class="editor-cargo-height" hidden>
+          <div class="editor-field-head">
+            <span>PALLET HEIGHT / 托盘层高</span>
+            <strong id="editorCargoHeightId">STK-000</strong>
+          </div>
+          <div id="editorCargoLayerTabs" class="editor-layer-tabs" role="group" aria-label="选择托盘层"></div>
+          <div id="editorCargoHeightPresets" class="pallet-preset-grid" role="group" aria-label="托盘层高度">
+            <button class="pallet-preset" type="button" data-editor-pallet-height="0.45"><b>1×</b><span>0.45m</span></button>
+            <button class="pallet-preset is-active" type="button" data-editor-pallet-height="0.90"><b>2×</b><span>0.90m</span></button>
+            <button class="pallet-preset" type="button" data-editor-pallet-height="1.35"><b>3×</b><span>1.35m</span></button>
+            <button class="pallet-preset" type="button" data-editor-pallet-height="1.80"><b>4×</b><span>1.80m</span></button>
+          </div>
+          <small>每层固定 2×2 四箱；档位代表箱层数量，箱体不拉伸。</small>
+        </div>
+
+        <div id="editorPropHint" class="editor-prop-hint"></div>
+
+        <div id="slotEditor" class="slot-editor" hidden>
+          <div class="slot-head">
+            <span class="section-kicker" id="slotEditorKicker">SLOT ATTRIBUTES / 格位属性</span>
+            <span id="slotSummary" class="slot-summary">0 / 0</span>
+          </div>
+          <div class="slot-bay-nav">
+            <button id="slotBayPrev" type="button" aria-label="上一组格位">‹</button>
+            <label class="slot-bay-jump">
+              <span>区段</span>
+              <input id="slotBayInput" type="number" min="1" max="4" step="1" value="1" inputmode="numeric" aria-label="当前格位组">
+              <span id="slotBayLabel">/ 4</span>
+            </label>
+            <button id="slotBayNext" type="button" aria-label="下一组格位">›</button>
+          </div>
+          <div id="slotMatrix" class="slot-matrix"></div>
+          <div id="slotDetail" class="slot-detail" hidden>
+            <div class="slot-detail-head">
+              <strong id="slotDetailTitle">格位</strong>
+              <button id="slotPresenceBtn" class="slot-presence-btn" type="button">有货</button>
+            </div>
+            <div id="slotCodePanel" class="slot-code-panel">
+              <label class="slot-input-row"><span id="slotCodeLabel">地坪库位编码</span><input id="slotCodeInput" type="text" readonly aria-label="所在地坪库位编码"></label>
+              <div id="slotOccupancyInfo" class="slot-occupancy"></div>
+            </div>
+            <div id="slotPalletFields">
+              <div class="slot-height-row">
+                <div class="slot-height-head"><span id="slotHeightLabel">高度 / HEIGHT</span><strong id="slotHeightValue">1.00 m</strong></div>
+                <div id="slotHeightRangeRow" class="slot-height-range-row">
+                  <input id="slotHeightRange" type="range" min="0.18" max="0.34" step="0.01" value="0.26">
+                </div>
+                <div id="slotHeightPresets" class="pallet-preset-grid" role="group" aria-label="大货架托盘高度" hidden>
+                  <button class="pallet-preset" type="button" data-slot-pallet-height="0.45"><b>1×</b><span>0.45m</span></button>
+                  <button class="pallet-preset" type="button" data-slot-pallet-height="0.90"><b>2×</b><span>0.90m</span></button>
+                  <button class="pallet-preset" type="button" data-slot-pallet-height="1.35"><b>3×</b><span>1.35m</span></button>
+                  <button class="pallet-preset" type="button" data-slot-pallet-height="1.80"><b>4×</b><span>1.80m</span></button>
+                </div>
+              </div>
+              <label class="slot-input-row"><span>备注</span><input id="slotNoteInput" type="text" maxlength="24" autocomplete="off" placeholder="可选"></label>
+            </div>
+          </div>
+          <p id="slotEditorHint" class="slot-editor-hint">点击格位查看库位与属性。</p>
+        </div>
+
+        <button id="editorDeleteBtn" class="danger-btn editor-delete" type="button" hidden>删除此物体</button>
+      </div>
+
+      <div class="editor-spec-card">
+        <span class="section-kicker">FACILITY SPECS</span>
+        <dl>
+          <div><dt>地块</dt><dd>1.6 × 1.6 m</dd></div>
+          <div><dt>大货架</dt><dd>2.5 m/层 · 总高 5 m</dd></div>
+          <div><dt>小货架</dt><dd>2.0 m · 四层 · 16 箱/单元</dd></div>
+          <div><dt>托盘</dt><dd>1.3 × 1.3 m</dd></div>
+        </dl>
+      </div>
+    </aside>
+
+    <div class="bottom-dock">
+      <div id="opDockHelp" class="dock-help">
+        <span class="dock-key"><b>点击货物</b> 查看详情</span>
+        <span class="dock-sep"></span>
+        <span class="dock-key"><b>左键拖动</b> 旋转视角</span>
+        <span class="dock-sep"></span>
+        <span class="dock-key"><b>中键 / Shift+右键</b> 平移</span>
+        <span class="dock-sep"></span>
+        <span class="dock-key"><b>滚轮</b> 缩放</span>
+      </div>
+      <div id="editorDockHelp" class="dock-help" hidden>
+        <span class="dock-key"><b>左键</b> 增删改 / 选择</span>
+        <span class="dock-sep"></span>
+        <span class="dock-key"><b>⌘/Ctrl+点击</b> 多选 · <b>⌘/Ctrl+C/V</b> 复制粘贴</span>
+        <span class="dock-sep"></span>
+        <span class="dock-key"><b>右键拖动</b> 旋转视角</span>
+        <span class="dock-sep"></span>
+        <span class="dock-key"><b>滚轮</b> 缩放</span>
+      </div>
+      <div class="camera-dock" role="group" aria-label="视角控制">
+        <button id="sceneFullscreen" class="dock-btn" type="button" hidden>全屏</button>
+        <button id="viewIsoBtn" class="dock-btn is-active" type="button" title="轴测视角">3D</button>
+        <button id="viewTopBtn" class="dock-btn" type="button" title="俯视">TOP</button>
+        <button id="panModeBtn" class="square-btn square-btn--pan" type="button" aria-label="平移模式" aria-pressed="false" title="平移模式：拖动画面移动视角">✥</button>
+        <span class="dock-divider"></span>
+        <button id="zoomOutBtn" class="square-btn" type="button" aria-label="缩小" title="缩小">-</button>
+        <button id="zoomInBtn" class="square-btn" type="button" aria-label="放大" title="放大">+</button>
+        <button id="fitViewBtn" class="square-btn square-btn--fit" type="button" aria-label="全览模型" title="全览模型 (F)">
+          <span aria-hidden="true">⤢</span>
+        </button>
+        <button id="resetViewBtn" class="square-btn square-btn--compass" type="button" aria-label="重置视角" title="重置视角 (R)">
+          <span aria-hidden="true">◎</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="hoverCard" class="hover-card" hidden>
+      <span id="hoverType" class="hover-type">标准纸箱</span>
+      <strong id="hoverName">STK-000 / L1</strong>
+      <span id="hoverMeta">1 层 · 1.30 m</span>
+      <i>点击查看</i>
+    </div>
+
+    <div id="dragHud" class="drag-hud" hidden>
+      <span class="drag-hud-icon">↕</span>
+      <span class="drag-hud-copy"><strong id="dragHudTitle">移动到空位</strong><small id="dragHudSub">松手放置</small></span>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite">
+      <span id="toastIcon" class="toast-icon">OK</span>
+      <span id="toastText">操作完成</span>
+    </div>
+
+    <dialog id="helpDialog" class="modal">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">OPERATIONS MANUAL</span>
+          <h2>仓库操作与库区编辑</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <div class="manual-grid">
+        <div class="manual-step"><span>01</span><div><strong>查看托盘详情</strong><p>主页面只读。点击托盘的不同层，右侧显示该层的高度、标签、重量和库位信息，不会移动或修改货物。</p></div></div>
+        <div class="manual-step"><span>02</span><div><strong>主页面只读</strong><p>运营视图暂时只负责查看：不能投放、拖动、叠放、删除货物，也不能编辑层高或标签。需要增删改时，点击右上角「库区编辑」。</p></div></div>
+        <div class="manual-step"><span>03</span><div><strong>主页面视角</strong><p>左键按住拖动旋转视角，滚轮缩放；中键拖动或 <b>Shift+右键</b>拖动平移。点击货物只切换查看详情。</p></div></div>
+        <div class="manual-step"><span>04</span><div><strong>进入库区编辑</strong><p>进入和完成编辑都不会切换镜头，当前视角、朝向和缩放保持不变。库区编辑中左键用于放置、选择、移动、增删改；选中托盘后，右侧属性面板可选择 L1/L2/L3 并设置四档层高。</p></div></div>
+        <div class="manual-step"><span>05</span><div><strong>编辑页面视角</strong><p>左键编辑与选择；右键拖动旋转视角；中键拖动或 Shift+右键平移；滚轮缩放。完成编辑后仍保持同一个镜头。</p></div></div>
+        <div class="manual-step"><span>06</span><div><strong>货架与库位读取</strong><p>货架本身不再生成库区码、货架号、托盘位编号或标准箱位编码，只保留长度、宽度和朝向等结构属性。托盘位和标准箱位会自动读取各自所在地坪的库位编码；没有绑定就留空。货架跨多个地坪时，每个位置只读取自己所在的那一个地坪，不汇总整个货架范围。</p></div></div>
+        <div class="manual-step"><span>07</span><div><strong>清空库区</strong><p>在库区编辑左上角点击「清空所有」并确认，可移除全部货物、货架、家具和地坪分区；当前网格尺寸与墙面设施会保留。</p></div></div>
+        <div class="manual-step"><span>08</span><div><strong>保留库区成果</strong><p>编辑会自动保存到本机浏览器；同时可用「导出库区」下载 JSON 文件备份，在其他浏览器或清理缓存后用「导入库区」恢复。</p></div></div>
+        <div class="manual-step"><span>09</span><div><strong>多选与复制粘贴</strong><p>仅在库区编辑中：按住 ⌘（Windows 用 Ctrl）点击物体可多选或取消选择；按 ⌘/Ctrl + C 复制，再按 ⌘/Ctrl + V 粘贴。多选时右侧可一次删除全部所选，或继续用复制粘贴整体复制。</p></div></div>
+        <div class="manual-step"><span>10</span><div><strong>分类素材库</strong><p>素材库按货物托盘、货架、设备家具、地坪分类。货物可选普通、耗材、CBT、USPS、退货托盘；设备家具包含地牛、半截集装箱、2×4 立柜电气设备、2×4 立柜消防设备、不同尺寸休息桌/午餐桌、扫描打包台和 1×1/2×1/3×1 办公桌；立柜带柜门、状态灯、线槽或消防器材细节。半截集装箱顶部透明、内部有货箱，靠近边界放置时开口自动朝库内；地坪包含功能分区地坪、装卸区和 A–F 六种彩色地坪。点击地坪资产后拖出矩形区域一次性涂抹；地坪名称会在区域上方显示为高位浮空标签，标签下方有较粗的箭杆和较小箭头直接落到地面，缩放时保持可读，A–F 彩色地坪只显示字母。</p></div></div>
+        <div class="manual-step"><span>11</span><div><strong>动态作业</strong><p>运营视图默认显示 20 名拣货员、3 辆往返叉车和 6 名扫描员。拣货员推车沿随机路径快速拣货，扫描员在操作台前工作；他们头顶会持续翻飞大量快递面单，拣货员脚下有风环和风迹。顶部「动态作业」开关可关闭或开启这些内容，选择会自动保存。</p></div></div>
+        <div class="manual-step"><span>12</span><div><strong>作业面板</strong><p>运营视图主面板只保留货物详情；补货和平面图入口已移除。点击右上角收起按钮即可隐藏侧栏，左侧会留下「作业」按钮用于重新展开；收起状态会自动保存。点击四层小货架的任意一个 1×1 地坪格，右侧会显示 16 个库位格，按前左、前右、后左、后右各层从上到下对应库位和 SKU；有 SKU 的箱位显示箱子，没有 SKU 的箱位留空。</p></div></div>
+        <div class="manual-step"><span>13</span><div><strong>OZM 品牌物料</strong><p>库区编辑的素材库新增「品牌物料」分类：OZM 发光灯牌、立体招牌、三款海报、货架端头牌、地面导视贴和品牌车贴。每款新增 1×1、1×2、1×3、1×4、1×5、1×6 六档尺寸，并取消旧 S / M / L 选项。新尺寸按 1 格深 × N 格宽的落地系列处理，板面保持原图比例、不拉伸；灯牌、招牌、海报、货架牌和墙面贴的两面都生成正确图样。三款海报额外提供「无支架墙板」样式：去掉下方落地支架，板体直接立在地坪格位上，不是贴墙海报。墙面款超过墙高时会整体等比缩小以适配墙面。所有品牌图形均程序化生成，不依赖网络。</p></div></div>
+        <div class="manual-step"><span>14</span><div><strong>地坪库位编码</strong><p>进入「库位编码」后，左侧素材库和网格尺寸会替换为库位目录，分为「已完成绑定」和「尚未绑定」两个 tab。在尚未绑定列表中勾选一个或多个库位，再在右侧选择一个或多个相连地坪，点「绑定所选库位」即可一次绑定；也可继续在右侧手动输入编码，单个地坪最多 16 个库位。库位列表来自导入的库位文件，按列表顺序显示，但数字段按补零后的自然顺序排序，例如 <code>B-1-001</code> 按 <code>B-01-001</code> 的位置排列，显示编码本身不变。开启库位编码时默认隐去货架、托盘、家具、品牌物料和区域标签；已有库位地坪显示青色斜纹，当前选择显示琥珀色高亮。</p></div></div>
+        <div class="manual-step"><span>15</span><div><strong>五份数据</strong><p>库区编辑的「数据文件」统合五份输入：仓库模型 JSON，以及库位、SKU、备货、库存四份 Excel。模型是无货空仓库；其余文件只读取必要字段，并根据表头关键字识别列。文件不要求齐全：已有库存和 SKU 时按体积生成，没有 SKU 时按库位生成基础托盘；只导入备货则只生成二层。</p></div></div>
+        <div class="manual-step"><span>16</span><div><strong>库存与体积</strong><p>库存文件读取 SKU、客户、库位、总库存。按 SKU 三维和数量估算体积：满托体积为 1.219 × 1.016 × 1.8m；多格库位满托两个一摞叠放，单格库位不叠放，余量取最近档。大货架下层合并计算，小货架只判断有无。</p></div></div>
+        <div class="manual-step"><span>17</span><div><strong>备货文件</strong><p>备货文件读取 SKU 与备库库位，按库位写入对应大货架二层；状态为「空库位」的位置保持为空，下层货物不受影响。非库位记录忽略。</p></div></div>
+        <div class="manual-step"><span>18</span><div><strong>导出选择</strong><p>「导出空模型」只包含模型、地坪、库位目录和地坪绑定；「导出完整包」额外携带已加载的库位、SKU、备货、库存数据，下次只需导入一个 JSON 就会自动重建。两者都不包含已生成货物。客户与规格可通过 <code>window.OZM_INVENTORY.getSku(sku, customerCode)</code> 获取。</p></div></div>
+      </div>
+      <div class="shortcut-table">
+        <div><kbd>N</kbd><span>库区编辑：切换到托盘工具</span></div>
+        <div><kbd>R</kbd><span>复位视角</span></div>
+        <div><kbd>G</kbd><span>显示 / 隐藏网格</span></div>
+        <div><kbd>H</kbd><span>平移模式</span></div>
+        <div><kbd>DEL</kbd><span>库区编辑：删除所选物体</span></div>
+        <div><kbd>ESC</kbd><span>取消 / 返回选择</span></div>
+        <div><kbd>MMB</kbd><span>中键 / Shift+右键 / 平移模式</span></div>
+      </div>
+      <div class="modal-foot"><span class="footnote">OZM LLC · NJ DYNAMIC SANDBOX / v7.0</span><button class="primary-btn primary-btn--small" type="button" data-close-dialog>开始作业 →</button></div>
+    </dialog>
+
+    <dialog id="resetDialog" class="modal modal--confirm">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">RESET FACILITY</span>
+          <h2>恢复初始库区？</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <p class="modal-copy">当前的地坪、货架、家具、货物及其标签都会被清除，并恢复为项目内默认库区。此操作不可撤销。</p>
+      <div class="confirm-actions">
+        <button class="secondary-btn" type="button" data-close-dialog>取消</button>
+        <button id="confirmResetBtn" class="danger-btn" type="button">确认重置</button>
+      </div>
+    </dialog>
+
+    <dialog id="clearAllDialog" class="modal modal--confirm">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">CLEAR ZONE</span>
+          <h2>清空整个库区？</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <p class="modal-copy">当前库区内所有货物、货架、家具和地坪分区都会被清除，网格尺寸与墙面设施保留。此操作不可撤销。</p>
+      <div class="confirm-actions">
+        <button class="secondary-btn" type="button" data-close-dialog>取消</button>
+        <button id="confirmClearAllBtn" class="danger-btn" type="button">确认清空</button>
+      </div>
+    </dialog>
+
+    <dialog id="dataFilesDialog" class="modal modal--data-files">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">WAREHOUSE DATA / 五份数据</span>
+          <h2>搭建仓库沙盘</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <p class="modal-copy">仓库模型、库位、SKU、备货、库存五份数据可组合使用。模型文件是无货空仓库；库位、SKU、备货、库存使用 Excel。只有已导入的文件参与生成，不要求全部齐全。也可导出携带全部已加载数据的完整包，下次只导入一个 JSON。</p>
+      <div class="data-file-list">
+        <article class="data-file-row" data-data-file="model">
+          <span class="data-file-no">01</span>
+          <div class="data-file-main">
+            <div class="data-file-title"><strong>仓库模型 / 完整包</strong><span>JSON</span></div>
+            <p>模型摆放、地坪、库位目录与绑定；完整包同时携带已加载的数据。</p>
+            <span id="dataModelStatus" class="data-file-status">未导入模型</span>
+          </div>
+          <div class="data-file-actions">
+            <button id="dataModelImportBtn" class="secondary-btn" type="button">导入模型 / 完整包</button>
+            <button id="dataModelExportBtn" class="secondary-btn" type="button">导出空模型</button>
+            <button id="dataPackageExportBtn" class="secondary-btn" type="button">导出完整包</button>
+          </div>
+        </article>
+        <article class="data-file-row" data-data-file="locations">
+          <span class="data-file-no">02</span>
+          <div class="data-file-main">
+            <div class="data-file-title"><strong>库位文件</strong><span>EXCEL</span></div>
+            <p>库位编码目录，一行一个库位。</p>
+            <span id="dataLocationsStatus" class="data-file-status">未导入库位</span>
+          </div>
+          <div class="data-file-actions">
+            <button id="dataLocationsBtn" class="secondary-btn" type="button">导入库位</button>
+          </div>
+        </article>
+        <article class="data-file-row" data-data-file="skus">
+          <span class="data-file-no">03</span>
+          <div class="data-file-main">
+            <div class="data-file-title"><strong>SKU 文件</strong><span>EXCEL</span></div>
+            <p>SKU、客户、长宽高、重量等特征。</p>
+            <span id="dataSkusStatus" class="data-file-status">未导入 SKU</span>
+          </div>
+          <div class="data-file-actions">
+            <button id="dataSkusBtn" class="secondary-btn" type="button">导入 SKU</button>
+          </div>
+        </article>
+        <article class="data-file-row" data-data-file="stock">
+          <span class="data-file-no">04</span>
+          <div class="data-file-main">
+            <div class="data-file-title"><strong>备货文件</strong><span>EXCEL</span></div>
+            <p>SKU 与备库库位；对应大货架二层。</p>
+            <span id="dataStockStatus" class="data-file-status">未导入备货</span>
+          </div>
+          <div class="data-file-actions">
+            <button id="dataStockBtn" class="secondary-btn" type="button">导入备货</button>
+          </div>
+        </article>
+        <article class="data-file-row" data-data-file="inventory">
+          <span class="data-file-no">05</span>
+          <div class="data-file-main">
+            <div class="data-file-title"><strong>库存文件</strong><span>EXCEL</span></div>
+            <p>SKU 存放库位与数量，用于体积、托盘和箱位。</p>
+            <span id="dataInventoryStatus" class="data-file-status">未导入库存</span>
+          </div>
+          <div class="data-file-actions">
+            <button id="dataInventoryBtn" class="secondary-btn" type="button">导入库存</button>
+          </div>
+        </article>
+      </div>
+      <div id="dataFilesSummary" class="data-files-summary">请先导入无货仓库模型，再按顺序载入库位、SKU、备货和库存。</div>
+      <div class="data-files-foot">
+        <span class="footnote">有什么就加载什么；未导入的文件会跳过，货物数据不会写入模型文件。</span>
+        <button id="dataFilesApplyBtn" class="primary-btn primary-btn--small" type="button" disabled>生成仓库沙盘 →</button>
+      </div>
+      <input id="dataModelFile" type="file" accept=".json,application/json" hidden>
+      <input id="dataLocationsFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      <input id="dataSkusFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      <input id="dataStockFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      <input id="dataInventoryFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    </dialog>
+
+    <dialog id="autoLoadDialog" class="modal modal--auto-load">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">AUTO LOAD / 数据装载</span>
+          <h2>按数据自动装货</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <p class="modal-copy">导入地坪库位、SKU 与库存 JSON，或直接读取备货表。读取备货会按库位把 SKU 写入对应大货架二层，表格中的空库位会保持二层为空。读取库存 Excel 只装载地坪、小货架和大货架下层，不会清空或改写二层备货。</p>
+      <div class="auto-load-toolbar">
+        <button id="autoLoadStockBtn" class="secondary-btn" type="button">读取备货</button>
+        <button id="autoLoadInventoryBtn" class="secondary-btn" type="button">读取库存 Excel</button>
+        <button id="inventoryVolumeBtn" class="secondary-btn" type="button">生成库存体积</button>
+        <button id="autoLoadExampleBtn" class="secondary-btn" type="button">填入当前库区示例</button>
+        <input id="autoLoadStockFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        <input id="autoLoadInventoryFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        <span>备货 Excel / 库存 Excel</span>
+      </div>
+      <textarea id="autoLoadInput" class="auto-load-input" spellcheck="false" placeholder='{
+  "bins": [
+    { "code": "CBT-01", "cells": [[4,6],[5,6],[6,6],[7,6],[8,6]], "fillFrom": "east" }
+  ],
+  "items": [
+    { "key": "SKU:ABC-001", "kind": "normal", "sku": "ABC-001", "cargoType": "standard", "heightTier": 2 },
+    { "key": "SPECIAL:CBT", "kind": "special", "cargoType": "cbt", "heightTier": 2 }
+  ],
+  "stock": [
+    { "bin": "CBT-01", "item": "SKU:ABC-001", "qty": 5, "level": "lower", "priority": 1 }
+  ]
+}'></textarea>
+      <div id="autoLoadStatus" class="auto-load-status">等待导入数据。</div>
+      <div class="auto-load-foot">
+        <button id="autoLoadClearBtn" class="secondary-btn" type="button">清除自动货物</button>
+        <span class="footnote">自动生成内容不会覆盖手动托盘；小货架目标格位会按数据重建。</span>
+        <button id="autoLoadRunBtn" class="primary-btn primary-btn--small" type="button">生成装载 →</button>
+      </div>
+    </dialog>
+
+
+    <dialog id="skuSpecDialog" class="modal modal--sku-specs">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">SKU SPECIFICATIONS / 规格库</span>
+          <h2>SKU 尺寸与重量</h2>
+        </div>
+        <button class="modal-close" type="button" data-close-dialog aria-label="关闭">×</button>
+      </div>
+      <p class="modal-copy">内置的 SKU 规格来自 WMS 产品表，用于仓库作业面板的尺寸与重量票签。导入 Excel 或 JSON 会作为增量覆盖内置数据，并保存在当前浏览器。</p>
+      <div class="sku-spec-stats">
+        <div><span>内置</span><strong id="skuSpecBuiltinCount">0</strong></div>
+        <div><span>当前可用</span><strong id="skuSpecTotalCount">0</strong></div>
+        <div><span>本机增量</span><strong id="skuSpecOverrideCount">0</strong></div>
+        <div><span>布局覆盖</span><strong id="skuSpecCoverageCount">0 / 0</strong></div>
+      </div>
+      <div class="auto-load-toolbar">
+        <button id="skuSpecExcelBtn" class="secondary-btn" type="button">导入 SKU Excel</button>
+        <button id="skuSpecJsonBtn" class="secondary-btn" type="button">导入 JSON</button>
+        <button id="skuSpecExportBtn" class="secondary-btn" type="button">导出当前 JSON</button>
+        <input id="skuSpecExcelFile" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+        <input id="skuSpecJsonFile" type="file" accept=".json,application/json" hidden>
+        <span>WMS / OMS 产品表，或本系统导出的 JSON</span>
+      </div>
+      <div class="sku-spec-endpoint">
+        <input id="skuSpecEndpointInput" type="url" spellcheck="false" placeholder="https://example.com/api/sku-specs.json">
+        <button id="skuSpecSyncBtn" class="secondary-btn" type="button">从接口同步</button>
+      </div>
+      <div id="skuSpecStatus" class="auto-load-status">内置规格库已加载。</div>
+      <div class="sku-spec-foot">
+        <button id="skuSpecResetBtn" class="secondary-btn" type="button">清除本机增量</button>
+        <span>线上接口：window.OZM_SKU_SPECS</span>
+        <button class="primary-btn primary-btn--small" type="button" data-close-dialog>完成</button>
+      </div>
+    </dialog>
+    <div id="loader" class="loader" aria-live="polite">
+      <div class="loader-box">
+        <div class="loader-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" fill="none">
+            <polygon points="24,5 42,14 24,23 6,14" fill="#8ee4bd"/>
+            <polygon points="6,14 24,23 24,43 6,34" fill="#b8814d"/>
+            <polygon points="42,14 24,23 24,43 42,34" fill="#e0ae6b"/>
+          </svg>
+        </div>
+        <div class="loader-title">OZM LLC</div>
+        <div class="loader-sub">STARTING NJ DYNAMIC SANDBOX / 正在装载 NJ仓沙盘</div>
+        <div class="loader-track"><span id="loaderFill"></span></div>
+        <div class="loader-meta"><span>NJ DYNAMIC SANDBOX</span><span id="loaderPct">00%</span></div>
+      </div>
+    </div>
+
+    <noscript><div class="noscript">请启用 JavaScript 以运行 NJ仓动态沙盘。</div></noscript>
+  </div>
+
+  <script src="/warehouse-scene/three.min.js"></script>
+
+  <script src="/warehouse-scene/app.js"></script>
+</body>
+</html>

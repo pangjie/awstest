@@ -111,7 +111,7 @@ test("allows same-origin card scanning while denying unrelated device access",as
 test("uses one backward-compatible runtime schema path",async()=>{
   const [runtime,packageText]=await Promise.all([read("db/runtime.ts"),read("package.json")]);
   const packageJson=JSON.parse(packageText);
-  assert.match(runtime,/POSTGRES_RUNTIME_SCHEMA_VERSION=1008/);
+  assert.match(runtime,/POSTGRES_RUNTIME_SCHEMA_VERSION=1009/);
   assert.match(runtime,/pg_advisory_lock/);
   assert.match(runtime,/client\.query\("BEGIN"\)/);
   assert.match(runtime,/CREATE TABLE IF NOT EXISTS/);
@@ -133,14 +133,14 @@ test("uses one backward-compatible runtime schema path",async()=>{
 test("grants admin every registered page and keeps ordinary accounts explicitly scoped",async()=>{
   const permissions=await loadPure("page-permissions");
   const keys=permissions.PAGE_DEFINITIONS.map(page=>page.key);
-  assert.equal(new Set(keys).size,13);
+  assert.equal(new Set(keys).size,15);
   assert.deepEqual(
     permissions.NAVIGATION_DEFINITIONS.map(page=>page.label),
-    ["备货操作","备库总表","备货待办","备货数据","任务分发","工卡扫描","现场看板","综合统计","工作记录","员工数据"],
+    ["备货操作","备库总表","备货待办","备货数据","动态沙盘","任务分发","工卡扫描","现场看板","综合统计","工作记录","员工数据"],
   );
   assert.deepEqual(
     permissions.WAREHOUSE_DATA_TABS.map(page=>page.key),
-    ["tasks","sku-management","location-management","warehouse-ledger"],
+    ["tasks","sku-management","location-management","inventory-snapshot","warehouse-ledger"],
   );
   assert.deepEqual(
     permissions.TIMEKEEPING_PAGES.map(page=>page.key),
