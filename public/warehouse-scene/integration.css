@@ -1,0 +1,39 @@
+body:not(.can-edit) :is(#editorToggleBtn,#leftEditorBtn),body:not(.is-editing) #discardLayout,#dataFilesBtn,#dataFilesDialog,#resetBtn,#mobileAddBtn,#addPalletBtn,#emptyAddBtn,.save-state {display:none!important}
+
+.live-pill{white-space:nowrap}.live-pill #snapshotTime{font-variant-numeric:tabular-nums}.camera-dock [hidden]{display:none!important}
+
+body:not(.is-editing) .top-actions .live-pill{display:inline-flex;align-items:center;gap:4px}
+@media(max-width:640px){.live-pill{flex-wrap:wrap;justify-content:center;max-width:78px}.live-pill time{font-size:9px}}
+
+/* Equal side tracks anchor the readouts to the viewport centre regardless of role. */
+body:not(.is-editing) .topbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+}
+body:not(.is-editing) .brand { justify-self: start; }
+body:not(.is-editing) .top-actions { justify-self: end; }
+body:not(.is-editing) .top-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1px 1fr 1px 1fr;
+  justify-self: center;
+}
+.top-metrics .metric { align-items: center; text-align: center; white-space: nowrap; }
+@media (max-width: 1180px) {
+  body:not(.is-editing) .topbar {
+    grid-template-columns: 1fr auto;
+    row-gap: 3px;
+  }
+  body:not(.is-editing) .top-metrics { grid-column: 1 / -1; grid-row: 2; }
+  body:not(.is-editing) .top-actions { grid-column: 2; grid-row: 1; }
+}
+
+@media (min-width: 861px) and (max-width: 1180px) {
+  body:not(.is-editing) :is(.op-search-dock, .op-unified, .op-panel-launcher) { top: 124px; max-height: calc(100dvh - 140px); }
+}
+@media (max-width: 860px) {
+  body:not(.is-editing) .op-search-dock { top: 102px; max-height: calc(100dvh - 116px); }
+}
+@media (max-width: 370px) {
+  body:not(.is-editing) .brand-copy { display: none; }
+}

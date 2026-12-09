@@ -8,6 +8,7 @@ export default defineConfig([
   globalIgnores([
     ".next/**",
     "coverage/**",
+    "public/warehouse-scene/{app,three.min}.js",
     "dist/**",
     "terraform/.terraform/**",
     "next-env.d.ts",

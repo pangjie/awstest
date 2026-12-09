@@ -2,6 +2,7 @@ export const WAREHOUSE_DATA_TABS = [
   {key:"tasks",label:"待办任务",icon:"✓",section:"warehouse-data"},
   {key:"sku-management",label:"SKU管理",icon:"#",section:"warehouse-data"},
   {key:"location-management",label:"库位管理",icon:"▤",section:"warehouse-data"},
+  {key:"inventory-snapshot",label:"当前库存",icon:"▧",section:"warehouse-data"},
   {key:"warehouse-ledger",label:"仓库台账",icon:"↺",section:"warehouse-data"},
 ] as const;
 
@@ -18,6 +19,7 @@ export const PAGE_DEFINITIONS = [
   {key:"dashboard",label:"备货操作",icon:"⌂",section:"main"},
   {key:"reserve-inventory",label:"备库总表",icon:"▦",section:"main"},
   {key:"mobile-tasks",label:"备货待办",icon:"☑",section:"main"},
+  {key:"warehouse-scene",label:"动态沙盘",icon:"▱",section:"main"},
   ...WAREHOUSE_DATA_TABS,
   ...TIMEKEEPING_PAGES,
 ] as const;
@@ -31,6 +33,7 @@ export const NAVIGATION_DEFINITIONS = [
   {key:"reserve-inventory",label:"备库总表",icon:"▦",group:"warehouse",narrowHidden:false,pagePermissions:["reserve-inventory"]},
   {key:"mobile-tasks",label:"备货待办",icon:"☑",group:"warehouse",narrowHidden:false,pagePermissions:["mobile-tasks"]},
   {key:"warehouse-data",label:"备货数据",icon:"◇",group:"warehouse",narrowHidden:false,pagePermissions:WAREHOUSE_DATA_TABS.map(tab=>tab.key)},
+  {key:"warehouse-scene",label:"动态沙盘",icon:"▱",group:"warehouse",narrowHidden:false,pagePermissions:["warehouse-scene"]},
   ...TIMEKEEPING_PAGES.map(page=>({...page,group:"timekeeping" as const,narrowHidden:false,pagePermissions:[page.key]})),
 ] as const;
 

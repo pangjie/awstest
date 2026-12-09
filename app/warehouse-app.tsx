@@ -16,6 +16,7 @@ import { formatWarehouseDateTimeFixed, formatWarehouseTime, parseStoredTimestamp
 import { addDays } from "@/lib/timekeeping/time";
 import { useWarehouseLocationCatalog } from "./warehouse-location-catalog";
 import { catalogHeaders } from "@/lib/warehouse-location-catalog";
+import InventorySnapshot from "./inventory-snapshot";
 import BrandMark from "./brand-mark";
 import MobileWarehouseTasks from "./mobile-warehouse-tasks";
 import { currentDate } from "./timekeeping/format";
@@ -368,6 +369,7 @@ export default function WarehouseApp({user}:{user:SessionUser}) {
   const invalidSkuCodes=useMemo(()=>new Set(data?.invalidSkuCodes??[]),[data]);
   const allLocations=useMemo(()=>[...(data?.locations??[]),...(pickLocations??[])],[data,pickLocations]);
 
+  useEffect(()=>{if(active==="动态沙盘")window.location.replace("/warehouse-sandbox")},[active]);
   if(loading&&!data) return <div className="app-loading" aria-label={t("正在读取仓库数据")}><BrandMark className="brand-mark"/></div>;
   if(error&&!data) return <div className="app-loading error-state"><b>{t("数据加载失败")}</b><p>{t(error)}</p><button onClick={()=>refresh()} data-ui-size="">{t("重新加载")}</button></div>;
   const stats=data!.stats;
@@ -383,9 +385,9 @@ export default function WarehouseApp({user}:{user:SessionUser}) {
         <div className="brand"><BrandMark className="brand-mark"/><div><strong>{t("内库")}</strong><span>WAREHOUSE</span></div></div>
         <SidebarDateTime/>
       </div>
-      <nav>{visiblePages.map((page,index)=><Fragment key={page.key}>{(index===0||visiblePages[index-1].group!==page.group)&&<span className="nav-group-label">{page.group==="warehouse"?t("备货体系"):t("工时体系")}</span>}<button data-nav={page.label} aria-label={t(page.label)} title={t(page.label)} className={active===page.label?"nav-item active":"nav-item"} onClick={()=>{setActive(page.label);setMobileTaskMenu(false);setTimeDashboardImportOpen(false);if(page.key==="time-scan")setTimeScanBadge("");if(page.label==="备货数据")setWarehouseDataVisited(true);setSelected([]);setEditingRow(null)}} data-ui-size="">
+      <nav>{visiblePages.map((page,index)=><Fragment key={page.key}>{(index===0||visiblePages[index-1].group!==page.group)&&<span className="nav-group-label">{page.group==="warehouse"?t("备货体系"):t("工时体系")}</span>}{page.key==="warehouse-scene"?<a href="/warehouse-sandbox" className="nav-item" data-nav={page.label} aria-label={t(page.label)} title={t(page.label)}><span className="nav-icon">{page.icon}</span>{t(page.label)}</a>:<button data-nav={page.label} aria-label={t(page.label)} title={t(page.label)} className={active===page.label?"nav-item active":"nav-item"} onClick={()=>{setActive(page.label);setMobileTaskMenu(false);setTimeDashboardImportOpen(false);if(page.key==="time-scan")setTimeScanBadge("");if(page.label==="备货数据")setWarehouseDataVisited(true);setSelected([]);setEditingRow(null)}} data-ui-size="">
         <span className="nav-icon">{page.icon}</span>{t(page.label)}{page.key==="warehouse-data"&&allowedPageKeys.has("tasks")&&stats.pendingTasks>0&&<b className="nav-badge">{stats.pendingTasks}</b>}
-      </button></Fragment>)}</nav>
+      </button>}</Fragment>)}</nav>
       <div className="sidebar-bottom">
         {effectiveUser.role==="admin"&&<button className="nav-item" onClick={()=>{setMobileTaskMenu(false);setModal("accounts")}} data-ui-size=""><span className="nav-icon">⚙</span>{t("账户管理")}<span className="admin-tag">ADMIN</span></button>}
         <div className="user"><div className="avatar">{effectiveUser.name.slice(0,1)}</div><div><strong>{effectiveUser.name}</strong><span>{t(roleName(effectiveUser.role))}</span></div>
@@ -404,6 +406,7 @@ export default function WarehouseApp({user}:{user:SessionUser}) {
             {visibleWarehouseDataTabs.map(tab=><button key={tab.key} type="button" role="tab" aria-selected={warehouseDataTab===tab.key} className={warehouseDataTab===tab.key?"active":""} onClick={()=>{setWarehouseDataTab(tab.key);if(tab.key==="warehouse-ledger")setLedgerEntry({tab:"sku",query:""})}} data-ui-size=""><span aria-hidden="true">{tab.icon}</span>{t(tab.label)}</button>)}
           </div>
           {allowedPageKeys.has("tasks")&&<div className="warehouse-data-panel" role="tabpanel" hidden={warehouseDataTab!=="tasks"}><TasksView tasks={allTaskGroups} onTask={openTask} invalidSkuCodes={invalidSkuCodes} error={taskHistoryError}/></div>}
+          {active==="备货数据"&&warehouseDataTab==="inventory-snapshot"&&allowedPageKeys.has("inventory-snapshot")&&<InventorySnapshot/>}
           {allowedPageKeys.has("sku-management")&&<div className="warehouse-data-panel" role="tabpanel" hidden={warehouseDataTab!=="sku-management"}><SkuManagement externalRefreshKey={externalSyncKey} onImported={async message=>{notify(message);await refresh()}}/></div>}
           {allowedPageKeys.has("location-management")&&<div className="warehouse-data-panel" role="tabpanel" hidden={warehouseDataTab!=="location-management"}><LocationManagement visible={active==="备货数据"&&warehouseDataTab==="location-management"} locations={allLocations} api={requestApi} done={async message=>{notify(message);await refresh()}} loading={pickLocationsLoading} externalError={pickLocationsError}/></div>}
           {allowedPageKeys.has("warehouse-ledger")&&<div className="warehouse-data-panel" role="tabpanel" hidden={warehouseDataTab!=="warehouse-ledger"}><WarehouseLedger key={`${ledgerEntry.tab}:${ledgerEntry.query}`} pallets={data!.pallets} locations={allLocations} movements={ledgerMovements??[]} initialTab={ledgerEntry.tab} initialQuery={ledgerEntry.query} invalidSkuCodes={invalidSkuCodes} loading={ledgerLoading||pickLocationsLoading} error={ledgerError||pickLocationsError} api={requestApi} done={async message=>{notify(message);await refresh()}}/></div>}

@@ -3242,3 +3242,5 @@
     background: white; box-shadow: 0 4px 16px #223c6226;
   }
 }
+
+.sidebar a.nav-item {text-decoration:none;}

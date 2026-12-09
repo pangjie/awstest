@@ -9,6 +9,8 @@ export function isLanguage(value: unknown): value is Language {
 export const messages: Record<string, readonly [string, string]> = {
   "全仓库位用于查看仓库资料；备货操作使用备货库位和拣货库位。":["Warehouse locations are a reference directory. Stocking operations use reserve and pick locations.","Las ubicaciones del almacén son de consulta. Las operaciones usan ubicaciones de reserva y picking."],
   "更多操作":["More actions","Más acciones"],
+  "动态沙盘":["Warehouse sandbox","Plano interactivo"],
+  "当前库存":["Current inventory","Inventario actual"],
   "全仓库位":["Warehouse locations", "Ubicaciones del almacén"],
   "导入全仓库位":["Import warehouse locations", "Importar ubicaciones del almacén"],
   "库位类型名称":["Location type", "Tipo de ubicación"],
