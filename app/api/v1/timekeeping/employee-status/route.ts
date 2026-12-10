@@ -5,6 +5,9 @@ import { getTimeRevision } from "@/lib/timekeeping/data";
 import { workDate } from "@/lib/timekeeping/time";
 import { employeeStatus,sortStatusEmployees } from "@/lib/employee-status";
 
+import { attendanceInEvents, attendanceOutEvents } from "@/lib/timekeeping/scan";
+import { dashboardRangeBounds } from "@/lib/timekeeping/dashboard-range";
+
 export const dynamic="force-dynamic";
 
 export async function GET(){
@@ -61,5 +64,11 @@ export async function GET(){
       AND LEAST($1,CASE WHEN right(d.period,2)='01' THEN left(d.period,8)||'15' ELSE left(d.period,8)||'31' END)),'[]') AS shifts
     FROM time_card_display d JOIN time_employees e ON e.id=d.employee_id AND e.active
     WHERE d.id=1 AND d.requested_at>now()-interval '30 seconds'`,[date]);
-  return NextResponse.json({revision,date,generatedAt,employees,display:displays[0]??null},{headers:{"cache-control":"no-store"}});
+  const range=dashboardRangeBounds(date,date);
+  const {rows:punches}=await getPool().query(`SELECT s.id, e.name, s.occurred_at AS time,
+      CASE WHEN s.event_type=ANY($3::text[]) THEN 'in' ELSE 'out' END AS direction
+    FROM time_scan_events s JOIN time_employees e ON e.id=s.employee_id
+    WHERE s.occurred_at >= $1 AND s.occurred_at < $2 AND s.event_type=ANY($4::text[])
+    ORDER BY s.occurred_at DESC,s.id DESC`,[range.start,range.end,attendanceInEvents,[...attendanceInEvents,...attendanceOutEvents]]);
+  return NextResponse.json({revision,date,generatedAt,employees,punches,display:displays[0]??null},{headers:{"cache-control":"no-store"}});
 }

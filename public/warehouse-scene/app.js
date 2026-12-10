@@ -15952,6 +15952,8 @@
   function emptyWarehouseLayout() {
     const model = JSON.parse(JSON.stringify(layout));
     model.version = 8;
+    model.titleZh = document.getElementById("warehouseTitleZh").textContent;
+    model.titleEn = document.getElementById("warehouseTitleEn").textContent;
     model.objects = (model.objects || []).filter((obj) => obj.kind !== "cargo");
     model.nextCargoNo = 1;
     model.nextPalletNo = 1;
@@ -17259,7 +17261,20 @@
     } catch (error) {
       opPanelCollapsed = false;
     }
+    document.getElementById("warehouseBrandLogo").setAttribute("href", OZM_MARK_DATA);
     snapshot=await sceneRequest(sceneApi);
+    for (const [key, suffix] of [["titleZh", "Zh"], ["titleEn", "En"]]) {
+      const title = document.getElementById("warehouseTitle" + suffix);
+      const field = document.getElementById("editTitle" + suffix);
+      const fallback = title.textContent;
+      field.value = snapshot.layout[key] || fallback;
+      const preview = () => {
+        title.textContent = field.value.trim() || fallback;
+        if (suffix === "Zh") document.title = "OZM LLC · " + title.textContent;
+      };
+      preview();
+      field.addEventListener("input", preview);
+    }
     document.body.classList.toggle("can-edit",snapshot.admin);
     layout=validateLoadedLayout(snapshot.layout);
     if(!layout)throw Error("服务器布局无效");

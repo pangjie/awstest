@@ -7,6 +7,13 @@ export function isLanguage(value: unknown): value is Language {
 
 // Source strings are display keys only. Never translate API values, identifiers or exports.
 export const messages: Record<string, readonly [string, string]> = {
+  "今日打卡流水":["Today's punches", "Fichajes de hoy"],
+  "暂无打卡记录":["No punches yet", "Sin fichajes"],
+  "已打卡，请勿重复扫描":["Already recorded. Please do not rescan.", "Ya registrado. No vuelva a escanear."],
+  "没有工卡扫描权限":["Card scanning is not permitted", "Sin permiso para escanear tarjetas"],
+  "扫描内容无效":["Invalid card", "Tarjeta no válida"],
+  "打卡失败":["Punch failed", "Error al fichar"],
+  "未能确认打卡结果，请核对流水":["Could not confirm. Check today’s punches.", "No se pudo confirmar. Revise los fichajes."],
   "全仓库位用于查看仓库资料；备货操作使用备货库位和拣货库位。":["Warehouse locations are a reference directory. Stocking operations use reserve and pick locations.","Las ubicaciones del almacén son de consulta. Las operaciones usan ubicaciones de reserva y picking."],
   "更多操作":["More actions","Más acciones"],
   "动态沙盘":["Warehouse sandbox","Plano interactivo"],

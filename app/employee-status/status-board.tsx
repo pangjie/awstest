@@ -11,9 +11,12 @@ import { formatDurationWithSeconds } from "@/app/timekeeping/format";
 
 import { AttendanceWindow,type AttendanceDisplay } from "./attendance-window";
 
+import { AttendanceSidebar } from "./attendance-sidebar";
+
 type CardChange={sequence:number;kind:"flip"|"sheen";previous:StatusEmployee;startedAt:number};
 
-export default function EmployeeStatusBoard(){
+export default function EmployeeStatusBoard({canScan}:{canScan:boolean}){
+  const refreshAfterPunch=useRef<()=>void>(()=>{});
   useLanguage();
   const [snapshot,setSnapshot]=useState<StatusSnapshot|null>(null);
   const [now,setNow]=useState<number|null>(null);
@@ -49,6 +52,7 @@ export default function EmployeeStatusBoard(){
     const soundState=sound.current;
     let disposed=false,busy=false,initial=true,stopped=false,wasActive=false;
     let revision:number|null=null,date="",offset=0,failures=0;
+    let forceSnapshot=false;
     let lastDisplay="";
     let poll:number|undefined;
     let generation=0;
@@ -62,16 +66,17 @@ export default function EmployeeStatusBoard(){
       setNow(current);
       const clock=statusClock(current);
       if(!clock.active)wasActive=false;
-      if(document.visibilityState!=="visible"||(!initial&&!clock.active)){
+      if(document.visibilityState!=="visible"||(!initial&&!clock.active&&!forceSnapshot)){
         poll=window.setTimeout(()=>void tick(),1_000);return;
       }
       const fresh=initial||revision===null||date!==clock.date||!wasActive||suppressAnimation;
+      const afterPunch=forceSnapshot;forceSnapshot=false;
       initial=false;busy=true;wasActive=clock.active;
       const requestGeneration=generation;
       try{
         const options={cache:"no-store" as const};
         let response:Response;
-        if(fresh){
+        if(fresh||afterPunch){
           response=await fetchWithTimeout("/api/v1/timekeeping/employee-status",options);
         }else{
           response=await fetchWithTimeout("/api/v1/timekeeping/revision?scope=employee-status",{...options,headers:{"if-none-match":`"${revision}"`}});
@@ -92,7 +97,7 @@ export default function EmployeeStatusBoard(){
           const data=await response.json() as StatusSnapshot & {display?:AttendanceDisplay|null};
           if(disposed||requestGeneration!==generation)return;
           const before=new Map(previous?.employees.map(employee=>[employee.id,employee]));
-          const animate=!fresh&&!suppressAnimation&&previous?.date===data.date;
+          const animate=(!fresh||afterPunch)&&!suppressAnimation&&previous?.date===data.date;
           const nextMarks:Record<number,CardChange>={};
           const flipped:StatusEmployee[]=[];
           for(const employee of data.employees){
@@ -135,6 +140,7 @@ export default function EmployeeStatusBoard(){
       }finally{
         busy=false;
         if(!disposed&&!stopped)poll=window.setTimeout(()=>void tick(),[1_000,2_000,5_000,10_000,30_000][Math.min(failures,4)]);
+        if(forceSnapshot&&!disposed&&!stopped){window.clearTimeout(poll);poll=window.setTimeout(()=>void tick(),0)}
       }
     };
     const timer=window.setInterval(()=>setNow(Date.now()+offset),1_000);
@@ -145,10 +151,11 @@ export default function EmployeeStatusBoard(){
       }
       void tick();
     };
+    refreshAfterPunch.current=()=>{forceSnapshot=true;void tick()};
     void tick();
     document.addEventListener("visibilitychange",visible);
     // Stop scheduling and discard late reads; aborting during dev remounts can surface in browser observers.
-    return()=>{disposed=true;window.clearInterval(timer);window.clearTimeout(poll);document.removeEventListener("visibilitychange",visible);const audio=soundState.audio;soundState.audio=null;soundState.enabled=false;if(audio){audio.context.onstatechange=null;stopAttendanceAudio(audio);void audio.context.close().catch(()=>{})}};
+    return()=>{refreshAfterPunch.current=()=>{};disposed=true;window.clearInterval(timer);window.clearTimeout(poll);document.removeEventListener("visibilitychange",visible);const audio=soundState.audio;soundState.audio=null;soundState.enabled=false;if(audio){audio.context.onstatechange=null;stopAttendanceAudio(audio);void audio.context.close().catch(()=>{})}};
   },[]);
 
   async function fullscreen(){
@@ -190,6 +197,8 @@ export default function EmployeeStatusBoard(){
     {soundError&&<p role="status">{t(soundError)}</p>}
     {fullscreenError&&<p role="status">{t(fullscreenError)}</p>}
     {blocked?<p role="alert">{t(error)}。<a href="/employee-status">{t("重新打开登录页面")}</a></p>:
+      <div className="employee-status-workspace">
+      <AttendanceSidebar canScan={canScan} punches={snapshot?.date===clock?.date?snapshot?.punches??[]:[]} onPunch={()=>refreshAfterPunch.current()}/>
       <section className="employee-status-grid" aria-label={t("员工状态卡片")}>
         {snapshot?.employees.map(employee=>{
           const change=changes[employee.id];
@@ -201,7 +210,7 @@ export default function EmployeeStatusBoard(){
           </div>;
         })}
         {snapshot&&!snapshot.employees.length&&<p>{t("暂无启用的员工")}</p>}
-      </section>}
+      </section></div>}
     {displayed&&cardOwner&&<AttendanceWindow key={displayed.display.key} display={displayed.display} name={cardOwner.name} seconds={Math.ceil((displayed.until-(now??displayed.until))/1000)}/>}
   </main>;
 }

@@ -60,7 +60,10 @@ export async function PUT(request:Request){
     const [x,y]=cell.split(":").map(Number);
     if(!/^\d+:\d+$/.test(cell)||x>=m.cols||y>=m.rows||!Array.isArray(codes)||codes.length>16||!codes.every(c=>typeof c==="string"&&c.length>0&&c.length<=16))return reply({error:"地坪绑定无效"},400);
   }
-  const layout=JSON.stringify({version:8,cols:m.cols,rows:m.rows,floors:m.floors,objects:m.objects,floorBins:m.floorBins,nextObjectNo:m.nextObjectNo});
+  for(const name of [m.titleZh,m.titleEn]){
+    if(name!==undefined && (typeof name!=="string" || !name.trim() || name.length>48))return reply({error:"仓库名称须为 1 至 48 个字符"},400);
+  }
+  const layout=JSON.stringify({version:8,titleZh:m.titleZh?.trim(),titleEn:m.titleEn?.trim(),cols:m.cols,rows:m.rows,floors:m.floors,objects:m.objects,floorBins:m.floorBins,nextObjectNo:m.nextObjectNo});
   if(layout.length>8000000||/[<>]/.test(layout))return reply({error:"模型过大或包含无效标记"},400);
   const result=rev===0?await getPool().query("INSERT INTO warehouse_scene_layout VALUES (1,1,$1) ON CONFLICT DO NOTHING RETURNING revision",[layout]):
     await getPool().query("UPDATE warehouse_scene_layout SET revision=revision+1,layout=$1 WHERE id=1 AND revision=$2 RETURNING revision",[layout,rev]);

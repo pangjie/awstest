@@ -2,7 +2,8 @@ import { STANDARD_TASKS } from "./timekeeping/standard-tasks";
 
 export type EmployeeStatus="picking"|"warehouse"|"ready"|"off"|"not_started";
 export type StatusEmployee={id:number;name:string;state:EmployeeStatus;task:string|null;taskCode?:string|null;elapsedMs?:number};
-export type StatusSnapshot={revision:number;date:string;generatedAt:string;employees:StatusEmployee[]};
+export type AttendancePunch={id:string;name:string;time:string;direction:"in"|"out"};
+export type StatusSnapshot={revision:number;date:string;generatedAt:string;employees:StatusEmployee[];punches:AttendancePunch[]};
 export const EMPLOYEE_STATUS_LABELS:Record<EmployeeStatus,string>={
   picking:"在岗 / Trabajando",
   warehouse:"在岗 / Trabajando",

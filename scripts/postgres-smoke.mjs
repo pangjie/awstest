@@ -392,4 +392,33 @@ assert.equal(mobileHistory.find(row=>row.id===mobileMove.payload.data.id).status
 assert.ok(mobileHistory.some(row=>row.id===pickTask.payload.data.id&&row.status==="returned"));
 await request("/api/auth/logout",{method:"POST"});
 
+// The display's write permission is narrower than its read permission.
+const boardApi="/api/v1/timekeeping/employee-status";
+const punch=(badge,requestId=crypto.randomUUID(),expected=200)=>request(boardApi+"/attendance",{
+  method:"POST",body:{badge,requestId},expected,
+});
+await punch(timeBadge,crypto.randomUUID(),401);
+await request("/api/auth/login",{method:"POST",body:{username,password}});
+const viewer="board-viewer-"+suffix.toLowerCase();
+await request("/api/v1/users",{method:"POST",expected:201,body:{username:viewer,password:restrictedPassword,pagePermissions:["time-employees"]}});
+const {payload:{employees:[workerA,workerB]}}=await request("/api/v1/timekeeping/employees",{
+  method:"POST",expected:201,body:{items:[{name:"Board A "+suffix,type:"OZM",defaultWorkItemId:warehouseFunction.id},{name:"Board B "+suffix,type:"OZM"}]},
+});
+const firstId=crypto.randomUUID(),ignoredId=crypto.randomUUID();
+assert.equal((await punch(workerA.badgeCode,firstId)).payload.event,"CLOCK_IN_PROJECT_START");
+assert.equal((await punch(workerB.badgeCode)).payload.event,"CLOCK_IN");
+assert.equal((await punch(workerA.badgeCode,ignoredId)).payload.event,"ATTENDANCE_DEBOUNCED");
+await new Promise(resolve=>setTimeout(resolve,3050));
+assert.equal((await punch(workerA.badgeCode,ignoredId)).payload.event,"ATTENDANCE_DEBOUNCED");
+assert.equal((await punch(workerA.badgeCode,firstId)).payload.event,"CLOCK_IN_PROJECT_START");
+const concurrent=await Promise.all([punch(workerA.badgeCode),punch(workerA.badgeCode)]);
+assert.deepEqual(concurrent.map(r=>r.payload.event).sort(),["ATTENDANCE_DEBOUNCED","CLOCK_OUT"]);
+await request("/api/auth/logout",{method:"POST"});
+await request("/api/auth/login",{method:"POST",body:{username:viewer,password:restrictedPassword}});
+const board=(await request(boardApi)).payload;
+assert.deepEqual(board.punches.filter(p=>p.name===workerA.name).map(p=>p.direction),["out","in"]);
+assert.equal(board.employees.find(e=>e.name===workerA.name).state,"off");
+await punch(workerA.badgeCode,crypto.randomUUID(),403);
+await request("/api/auth/logout",{method:"POST"});
+
 console.log("PostgreSQL smoke flow passed, including mobile-only task access, completion and duplicate-submit protection.");
