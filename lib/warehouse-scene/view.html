@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#07131c">
-  <title>OZM LLC · NJ仓动态沙盘 / 库区编辑</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23081117'/%3E%3Cpolygon points='16,4 28,10 16,16 4,10' fill='%2382e0b7'/%3E%3Cpolygon points='4,10 16,16 16,28 4,22' fill='%23b9824d'/%3E%3Cpolygon points='28,10 16,16 16,28 28,22' fill='%23dfae6b'/%3E%3C/svg%3E">
+  <title>OZM LLC · NJ仓动态沙盘</title>
+  <link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/warehouse-scene/style.css">
   <link rel="stylesheet" href="/warehouse-scene/refined.css">
   <link rel="stylesheet" href="/warehouse-scene/workspace.css">
@@ -30,29 +30,11 @@
     <header class="topbar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 48 48" fill="none">
-            <defs>
-              <linearGradient id="brandTop" x1="8" y1="8" x2="38" y2="24" gradientUnits="userSpaceOnUse">
-                <stop stop-color="#a3f0cc"/><stop offset="1" stop-color="#5fc29b"/>
-              </linearGradient>
-              <linearGradient id="brandLeft" x1="6" y1="18" x2="24" y2="42" gradientUnits="userSpaceOnUse">
-                <stop stop-color="#c08b55"/><stop offset="1" stop-color="#8a5a34"/>
-              </linearGradient>
-              <linearGradient id="brandRight" x1="24" y1="18" x2="42" y2="42" gradientUnits="userSpaceOnUse">
-                <stop stop-color="#efc98b"/><stop offset="1" stop-color="#c58f52"/>
-              </linearGradient>
-            </defs>
-            <polygon points="24,4 43,14 24,24 5,14" fill="url(#brandTop)"/>
-            <polygon points="5,14 24,24 24,44 5,34" fill="url(#brandLeft)"/>
-            <polygon points="43,14 24,24 24,44 43,34" fill="url(#brandRight)"/>
-            <polygon points="24,24 43,14 43,18.5 24,28.5" fill="#ffc857"/>
-            <polygon points="7,30 14,26 14,30 7,34" fill="#f3e4c7" opacity=".9"/>
-            <polyline points="24,24 24,44" stroke="#f6e4c3" stroke-opacity=".28" stroke-width="1"/>
-          </svg>
+          <svg viewBox="0 0 48 48"><image id="warehouseBrandLogo" width="48" height="48"/></svg>
         </div>
         <div class="brand-copy">
-          <div class="brand-title">OZM LLC <span class="brand-cn">NJ仓动态沙盘</span></div>
-          <div class="brand-sub"><span class="brand-dot"></span> NJ DYNAMIC SANDBOX</div>
+          <div class="brand-title">OZM LLC <span class="brand-cn" id="warehouseTitleZh">NJ仓动态沙盘</span></div>
+          <div class="brand-sub"><span class="brand-dot"></span> <span id="warehouseTitleEn">NJ DYNAMIC SANDBOX</span></div>
         </div>
       </div>
 
@@ -361,6 +343,8 @@
         <input id="importLayoutFile" type="file" accept=".json,application/json" hidden>
         <span id="editorSaveStatus" class="editor-save-status">自动保存 · 本机</span>
       </div>
+      <label class="slot-input-row"><span>中文仓库名称</span><input id="editTitleZh" type="text" maxlength="48" autocomplete="off"></label>
+      <label class="slot-input-row"><span>英文仓库名称</span><input id="editTitleEn" type="text" maxlength="48" autocomplete="off"></label>
       <button id="editorPropsBtn" class="editor-mobile-tab" type="button">
         <span>属性 / 调整</span><span aria-hidden="true">→</span>
       </button>

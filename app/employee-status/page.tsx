@@ -13,5 +13,5 @@ export default async function EmployeeStatusPage(){
   const user=await getInternalUser();
   if(!user)return <LoginForm/>;
   if(!canAccessAnyPage(user,["time-employees"]))return <main className="employee-status-denied"><h1><LocalizedText text="没有员工状态页面的访问权限"/></h1><p><LocalizedText text="请联系管理员授权。"/></p><Link href="/"><LocalizedText text="返回内库"/></Link></main>;
-  return <EmployeeStatusBoard/>;
+  return <EmployeeStatusBoard canScan={canAccessAnyPage(user,["time-card-scan"])}/>;
 }

@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, ne, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import { ensureTimekeepingSchema } from "../../db/timekeeping-runtime";
 import { timeEmployees,timeScanEvents,timeShifts,timeWaveAssignments,timeWorkItems,timeWorkSessions } from "../../db/timekeeping-schema";
@@ -13,14 +13,17 @@ type WorkItem=typeof timeWorkItems.$inferSelect;
 
 const ACTIONS:Record<string,"CLOCKIN"|"OUT">={"ACT-CLOCKIN":"CLOCKIN","ACT-OUT":"OUT",OUT:"OUT","下班":"OUT"};
 
-export async function performScan(user:InternalUser,input:ScanInput){
+export const attendanceInEvents=["CLOCK_IN","CLOCK_IN_PROJECT_START","CLOCK_IN_PROJECT_RESUME"];
+export const attendanceOutEvents=["CLOCK_OUT","WAVE_COMPLETE_CLOCK_OUT"];
+
+export async function performScan(user:InternalUser,input:ScanInput,mode:"scan"|"attendance-toggle"="scan"){
   await ensureTimekeepingSchema();
   await reconcileStaleOpenShifts();
-  const code=cleanCode(input.code);
+  let code=cleanCode(input.code);
   const projectCode=cleanCode(input.projectCode);
   const hasCompletion=input.completeProjectId!==undefined&&input.completeProjectId!==null;
   const completeProjectId=Number(input.completeProjectId);
-  const requestedEmployeeId=Number(input.employeeId);
+  let requestedEmployeeId=Number(input.employeeId);
   const requestId=String(input.requestId??crypto.randomUUID()).trim().slice(0,96);
   const terminalId=String(input.terminalId??"kiosk-main").trim().slice(0,64)||"kiosk-main";
   if(!code)return {status:400,response:{ok:false,event:"EMPTY_CODE",message:"扫描内容不能为空",tone:"warning" as const}};
@@ -33,7 +36,7 @@ export async function performScan(user:InternalUser,input:ScanInput){
     if(previous)return {status:200,response:{...(previous.payload as ScanResponse),duplicate:true}};
 
     const employeeByBadge=(await tx.select().from(timeEmployees).where(and(or(eq(timeEmployees.employeeCode,code),eq(timeEmployees.badgeCode,code)),eq(timeEmployees.active,true))).limit(1))[0];
-    if(employeeByBadge){
+    if(employeeByBadge && mode==="scan"){
       const duplicate=await recentDuplicate(tx,terminalId,employeeByBadge.id,code);
       if(duplicate)return {status:200,response:{...duplicate,duplicate:true}};
       const snapshot=await getEmployeeSnapshot(employeeByBadge.id,tx);
@@ -43,18 +46,40 @@ export async function performScan(user:InternalUser,input:ScanInput){
       return {status:200,response};
     }
 
+    if(mode==="attendance-toggle"){
+      if(!employeeByBadge)return {status:404,response:{ok:false,event:"EMPLOYEE_INACTIVE",message:"未找到启用的员工",tone:"warning" as const}};
+      requestedEmployeeId=employeeByBadge.id;
+      // Read and toggle under the same attendance lock as every other terminal.
+      const [recent]=await tx.select({id:timeScanEvents.id}).from(timeScanEvents).where(and(
+        eq(timeScanEvents.employeeId,requestedEmployeeId),
+        gt(timeScanEvents.occurredAt,new Date(Date.now()-3000).toISOString()),
+        inArray(timeScanEvents.eventType,[...attendanceInEvents,...attendanceOutEvents]),
+      )).limit(1);
+      if(recent){
+        const response:ScanResponse={ok:true,event:"ATTENDANCE_DEBOUNCED",message:"已打卡，请勿重复扫描",tone:"info",duplicate:true};
+        // Remember the ignored request too, so a delayed retry cannot reverse attendance.
+        await recordEvent(tx,user,requestId,terminalId,requestedEmployeeId,null,"ATTENDANCE",response);
+        return {status:200,response};
+      }
+    }
     if(!Number.isInteger(requestedEmployeeId)||requestedEmployeeId<1){
       const response:ScanResponse={ok:false,event:"EMPLOYEE_REQUIRED",message:"员工 ID 未识别，本次操作未执行",tone:"warning"};
       await recordEvent(tx,user,requestId,terminalId,null,null,code,response);
       return {status:409,response};
     }
-    const duplicate=await recentDuplicate(tx,terminalId,requestedEmployeeId,code);
-    if(duplicate)return {status:200,response:{...duplicate,duplicate:true}};
+    if(mode==="scan"){
+      const duplicate=await recentDuplicate(tx,terminalId,requestedEmployeeId,code);
+      if(duplicate)return {status:200,response:{...duplicate,duplicate:true}};
+    }
     const snapshot=await getEmployeeSnapshot(requestedEmployeeId,tx);
     if(!snapshot||!snapshot.employee.active){
       const response:ScanResponse={ok:false,event:"EMPLOYEE_INACTIVE",message:"找不到员工或员工已停用",tone:"warning",employeeId:requestedEmployeeId};
       await recordEvent(tx,user,requestId,terminalId,requestedEmployeeId,null,code,response);
       return {status:404,response};
+    }
+    if(mode==="attendance-toggle"){
+      code=snapshot.shift?"ACT-OUT":"ACT-CLOCKIN";
+      await tx.execute(sql`DELETE FROM time_card_display WHERE id=1`);
     }
     const action=ACTIONS[code];
     if(!snapshot.shift){

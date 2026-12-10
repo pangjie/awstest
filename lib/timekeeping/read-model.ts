@@ -121,7 +121,7 @@ export async function readTodayScanOperations(){
   const result=await getPool().query<ScanEventRow>(`SELECT event.id,event.event_type,event.outcome,event.response_payload,event.occurred_at,event.operator_username,event.employee_id,employee.name AS employee_name
     FROM time_scan_events event
     LEFT JOIN time_employees employee ON employee.id=event.employee_id
-    WHERE event.occurred_at >= $1 AND event.occurred_at < $2
+    WHERE event.occurred_at >= $1 AND event.occurred_at < $2 AND event.event_type <> 'ATTENDANCE_DEBOUNCED'
     ORDER BY event.occurred_at DESC,event.id DESC`,[range.start,range.end]);
   return result.rows.map(row=>{
     const payload=typeof row.response_payload==="object"&&row.response_payload!==null?row.response_payload as {message?:unknown;tone?:unknown}:{};
