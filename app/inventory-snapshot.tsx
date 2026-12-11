@@ -1,6 +1,6 @@
 "use client";
 import {useState,useEffect,type ChangeEvent} from "react";
-import {inventoryColumns,inventoryKeys,inventoryTotals,validateInventory,type InventoryEntry} from "@/lib/inventory-snapshot";
+import {inventoryTotals,inventoryWorksheetEntries,type InventoryEntry} from "@/lib/inventory-snapshot";
 import {readFirstWorksheet} from "@/lib/excel-workbook";
 
 type Snapshot={warehouse:string;revision:number;imported_at:string;imported_by:string;entries:InventoryEntry[]};
@@ -15,9 +15,7 @@ export default function InventorySnapshot(){
   async function select(e:ChangeEvent<HTMLInputElement>){
     const file=e.target.files?.[0];e.target.value="";if(!file)return;
     setBusy(true);setError("");setPreview(null);
-    try{const {headers,rows}=await readFirstWorksheet(await file.arrayBuffer());
-      const missing=inventoryColumns.filter(h=>!headers.includes(h));if(missing.length)throw Error("缺少列："+missing.join("、"));
-      const entries=validateInventory(rows.map(row=>Object.fromEntries(inventoryKeys.map((key,i)=>[key,row[inventoryColumns[i]]]))));
+    try{const entries=inventoryWorksheetEntries(await readFirstWorksheet(await file.arrayBuffer()));
       const res=await fetch(endpoint+"?summary=1",{cache:"no-store"});const data=await res.json();if(!res.ok)throw Error(data.error);
       if(data.current&&data.current.warehouse!==entries[0].warehouse)throw Error("该文件的仓库与本系统的库存仓库不一致");
       setPage(0);setQ("");setPreview({rows:entries,revision:data.current?.revision??0,previous:data.current?.count??0});

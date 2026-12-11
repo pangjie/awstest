@@ -14,6 +14,7 @@ function worksheetData(worksheet:ExcelJS.Worksheet) {
   const width=Math.max(worksheet.columnCount,worksheet.getRow(1).cellCount);
   const headers=Array.from({length:width},(_,index)=>cellValue(worksheet.getCell(1,index+1).value));
   const rows:Array<Record<string,unknown>>=[];
+  const rowNumbers:number[]=[];
   worksheet.eachRow({includeEmpty:false},(row,rowNumber)=>{
     if(rowNumber===1)return;
     const record:Record<string,unknown>={};
@@ -25,9 +26,9 @@ function worksheetData(worksheet:ExcelJS.Worksheet) {
       record[key]=value;
       if(value!==null&&String(value).trim()!=="")meaningful=true;
     });
-    if(meaningful)rows.push(record);
+    if(meaningful){rows.push(record);rowNumbers.push(rowNumber)}
   });
-  return {headers,rows};
+  return {headers,rows,rowNumbers};
 }
 
 export async function readFirstWorksheet(source:ArrayBuffer) {

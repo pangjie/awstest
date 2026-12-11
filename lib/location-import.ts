@@ -54,3 +54,13 @@ export function validateUniqueLocationImportRows(rows:NormalizedLocationImportRo
     firstRows.set(key,row.sourceRow);
   }
 }
+
+export function parseLocationsWorksheet(sheet:{headers:unknown[];rows:Record<string,unknown>[];rowNumbers:number[]}){
+  validateLocationImportHeaders(sheet.headers);
+  const rows=sheet.rows.flatMap((row,index)=>{
+    const item=normalizeLocationImportRow(row,sheet.rowNumbers[index]);
+    return item?[item]:[];
+  });
+  validateUniqueLocationImportRows(rows);
+  return rows;
+}

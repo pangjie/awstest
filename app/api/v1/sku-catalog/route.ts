@@ -1,10 +1,12 @@
 import { and, asc, eq, ilike, lt, or, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, getPool } from "../../../../db";
+import { getDb } from "../../../../db";
 import { skuCatalog } from "../../../../db/schema";
 import { authorizePageAccess } from "../../../../lib/internal-auth";
 import { readSkuDetails, SKU_CATALOG_HEADERS } from "../../../../lib/sku-catalog";
 import { recordWarehouseRevision } from "../../../../lib/warehouse-revision";
+
+import {finishSkuImport} from "@/lib/sku-import-store";
 
 export const dynamic="force-dynamic";
 
@@ -112,55 +114,8 @@ export async function POST(request:NextRequest) {
     }
 
     if(body.action==="finish") {
-      const client=await getPool().connect();
-      try {
-        await client.query("BEGIN");
-        const summaryResult=await client.query<{importedrows:string;uniquecodes:string}>(`
-          SELECT COUNT(*) AS importedRows,COUNT(DISTINCT UPPER(code)) AS uniqueCodes
-          FROM sku_catalog WHERE import_key=$1
-        `,[body.importKey]);
-        const summary=summaryResult.rows[0];
-        const importedRows=Number(summary?.importedrows??0),uniqueCodes=Number(summary?.uniquecodes??0);
-        if(!importedRows)throw new Error("没有收到可导入的 SKU 数据");
-        const candidates=await client.query<{id:number}>(`
-          WITH winner_ids AS (
-            SELECT MAX(id) AS id FROM sku_catalog WHERE import_key=$1 GROUP BY UPPER(code)
-          )
-          SELECT staged.id FROM sku_catalog staged JOIN winner_ids ON winner_ids.id=staged.id
-          WHERE NOT EXISTS (
-            SELECT 1 FROM sku_catalog existing
-            WHERE existing.active=TRUE AND UPPER(existing.code)=UPPER(staged.code)
-          )
-        `,[body.importKey]);
-        const candidateIds=candidates.rows.map(row=>Number(row.id));
-        await client.query(`
-          WITH winner_ids AS (
-            SELECT MAX(id) AS id FROM sku_catalog WHERE import_key=$1 GROUP BY UPPER(code)
-          ),winners AS (
-            SELECT staged.* FROM sku_catalog staged JOIN winner_ids ON winner_ids.id=staged.id
-          )
-          UPDATE sku_catalog AS existing SET
-            code=winner.code,barcode=winner.barcode,client=winner.client,
-            product_name=winner.product_name,declared_chinese_name=winner.declared_chinese_name,
-            details=existing.details || winner.details,
-            source_row=winner.source_row,import_key=winner.import_key,imported_at=winner.imported_at
-          FROM winners winner
-          WHERE existing.active=TRUE AND UPPER(existing.code)=UPPER(winner.code)
-        `,[body.importKey]);
-        if(candidateIds.length)await client.query("UPDATE sku_catalog SET active=TRUE WHERE id=ANY($1::int[])",[candidateIds]);
-        await client.query("DELETE FROM sku_catalog WHERE import_key=$1 AND active=FALSE",[body.importKey]);
-        await client.query("INSERT INTO warehouse_revisions (changed_at) VALUES (CURRENT_TIMESTAMP)");
-        await client.query("COMMIT");
-        return NextResponse.json({data:{
-          importedRows,uniqueCodes,addedCodes:candidateIds.length,updatedCodes:uniqueCodes-candidateIds.length,
-          duplicateCodes:importedRows-uniqueCodes,importedAt:body.importedAt,
-        }});
-      } catch(error) {
-        await client.query("ROLLBACK").catch(()=>undefined);
-        throw error;
-      } finally {
-        client.release();
-      }
+      const data=await finishSkuImport(body.importKey,body.importedAt);
+      return NextResponse.json({data});
     }
     throw new Error("不支持的 SKU 导入操作");
   } catch(error) {

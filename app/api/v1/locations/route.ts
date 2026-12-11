@@ -1,4 +1,4 @@
-import { and, eq, inArray, like, sql } from "drizzle-orm";
+import { and, eq, like, sql } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "../../../../db";
 import { locations } from "../../../../db/schema";
@@ -6,6 +6,8 @@ import { authorizePageAccess } from "../../../../lib/internal-auth";
 import { normalizeLocationImportRow, validateUniqueLocationImportRows } from "../../../../lib/location-import";
 import { lockWarehouseInventory } from "../../../../lib/warehouse-data";
 import { recordWarehouseRevision } from "../../../../lib/warehouse-revision";
+
+import {importLocations} from "@/lib/location-import-store";
 
 export async function GET(request:NextRequest) {
   const access=await authorizePageAccess("dashboard","reserve-inventory","location-management","warehouse-ledger");
@@ -59,34 +61,7 @@ export async function POST(request:NextRequest) {
         return item?[item]:[];
       });
       validateUniqueLocationImportRows(normalized);
-      const payload=normalized.map(row=>({
-        code:row.code,type:row.type,capacity:row.capacity,zone:row.code.split("-")[0]||"A",
-      }));
-      const requestedByKey=new Map(payload.map(row=>[`${row.type}:${row.code}`,row]));
-      const db=getDb();
-      const result=await db.transaction(async tx=>{
-        await lockWarehouseInventory(tx);
-        const existingRows=await tx.select({
-          code:locations.code,type:locations.type,
-          palletCount:sql<number>`(SELECT COUNT(*) FROM pallets p WHERE p.location_id = locations.id AND p.status != 'depleted')`,
-        }).from(locations).where(inArray(locations.code,Array.from(new Set(payload.map(row=>row.code)))));
-        const matchingExisting=existingRows.filter(row=>requestedByKey.has(`${row.type}:${row.code}`));
-        const capacityConflict=matchingExisting.map(row=>({
-          ...row,requestedCapacity:requestedByKey.get(`${row.type}:${row.code}`)!.capacity,
-        })).find(row=>Number(row.palletCount)>row.requestedCapacity);
-        if(capacityConflict) {
-          return {error:`${capacityConflict.code}（${capacityConflict.type==="reserve"?"备货库位":"拣货库位"}）当前占用 ${capacityConflict.palletCount} 托，容量不能改为 ${capacityConflict.requestedCapacity}`};
-        }
-        for(let offset=0;offset<payload.length;offset+=500) {
-          await tx.insert(locations).values(payload.slice(offset,offset+500).map(row=>({...row,status:"available" as const})))
-            .onConflictDoUpdate({
-              target:[locations.code,locations.type],
-              set:{capacity:sql`excluded.capacity`,zone:sql`excluded.zone`},
-            });
-        }
-        await recordWarehouseRevision(tx);
-        return {data:{importedRows:normalized.length,createdRows:normalized.length-matchingExisting.length,updatedRows:matchingExisting.length}};
-      });
+      const result=await importLocations(normalized);
       if("error" in result)return NextResponse.json({error:{message:result.error}},{status:409});
       return NextResponse.json(result);
     } catch(error) {

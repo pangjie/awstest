@@ -2,12 +2,21 @@ export const inventoryColumns = ["sku","Barcode/产品条码","productName","War
 export const inventoryKeys = ["sku","barcode","product","warehouse","customer","location","area","property","total","available","locked"] as const;
 export type InventoryEntry = Record<Exclude<typeof inventoryKeys[number],"total"|"available"|"locked">,string> & {total:number;available:number;locked:number};
 
-export function validateInventory(input:unknown):InventoryEntry[] {
+export function inventoryWorksheetEntries(sheet:{headers:unknown[];rows:Record<string,unknown>[];rowNumbers:number[]}) {
+  const missing=inventoryColumns.filter(header=>!sheet.headers.includes(header));
+  if(missing.length)throw Error("缺少列："+missing.join("、"));
+  const entries=sheet.rows.map(row=>Object.fromEntries(
+    inventoryKeys.map((key,i)=>[key,row[inventoryColumns[i]]])
+  ));
+  return validateInventory(entries,sheet.rowNumbers);
+}
+
+export function validateInventory(input:unknown,rowNumbers?:number[]):InventoryEntry[] {
   if(!Array.isArray(input)||!input.length||input.length>100000)throw Error("请使用含 1 至 100000 条明细的整仓库存表");
   let warehouse="";
   const seen=new Set<string>();
   return input.map((row,i)=>{
-    const fail=(message:string):never=>{throw Error(`第 ${i+2} 行：${message}`)};
+    const fail=(message:string):never=>{throw Error(`第 ${rowNumbers?.[i]??i+2} 行：${message}`)};
     if(!row||typeof row!=="object")return fail("数据格式错误");
     const text=(key:string)=>String(row[key]??"").trim();
     const values:InventoryEntry={
