@@ -22,6 +22,7 @@ services:
       NODE_ENV: production
       DATABASE_URL: postgres://app:app@db:5432/miniflow
       DB_SSL: disable
+      NEIKU_API_TOKEN: ${NEIKU_API_TOKEN-${INVENTORY_UPLOAD_TOKEN:-}}
       INITIAL_ADMIN_USERNAME: ${INITIAL_ADMIN_USERNAME:-admin}
       INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:?Set INITIAL_ADMIN_PASSWORD in the ignored .env file}
     depends_on:

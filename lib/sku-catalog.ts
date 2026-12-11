@@ -72,3 +72,13 @@ export function validateSkuCatalogHeaders(headers:unknown[]) {
   const missing=SKU_CATALOG_HEADERS.filter(header=>!actual.includes(header));
   if(missing.length) throw new Error(`Excel 格式不符合要求，缺少列：${missing.join("、")}`);
 }
+
+export function parseSkuCatalogWorksheet(sheet:{headers:unknown[];rows:Record<string,unknown>[];rowNumbers:number[]}){
+  validateSkuCatalogHeaders(sheet.headers);
+  const rows=sheet.rows.flatMap((row,index)=>{
+    const item=normalizeSkuCatalogRow(row,sheet.rowNumbers[index]);
+    return item?[item]:[];
+  });
+  if(!rows.length)throw Error("Excel 中没有可导入的 SKU 数据");
+  return rows;
+}

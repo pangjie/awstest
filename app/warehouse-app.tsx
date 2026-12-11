@@ -5,11 +5,11 @@ import { ChangeEvent, FormEvent, Fragment, useCallback, useEffect, useMemo, useR
 import { fetchWithTimeout } from "@/lib/client-fetch";
 import { downloadWorkbook, downloadWorksheet, readFirstWorksheet, readNamedWorksheet } from "@/lib/excel-workbook";
 import { findLocationMatches } from "@/lib/location-search";
-import { LOCATION_IMPORT_HEADERS, normalizeLocationImportRow, validateLocationImportHeaders, validateUniqueLocationImportRows } from "@/lib/location-import";
+import { LOCATION_IMPORT_HEADERS, parseLocationsWorksheet } from "@/lib/location-import";
 import { ALL_PAGE_KEYS, canAccessAnyPage, effectivePagePermissions, isTimekeepingPageKey, NAVIGATION_DEFINITIONS, PAGE_DEFINITIONS, WAREHOUSE_DATA_TABS, type PageKey, type PageLabel, type TimekeepingPageKey, type WarehouseDataTabKey } from "@/lib/page-permissions";
 import { normalizeReserveInventoryRow, RESERVE_INVENTORY_HEADERS, RESERVE_INVENTORY_SHEET, validateReserveInventoryHeaders, validateReserveInventoryRows } from "@/lib/reserve-inventory-excel";
 import { buildReserveSkuStatistics } from "@/lib/reserve-statistics";
-import { type SkuDetails, normalizeSkuCatalogRow, validateSkuCatalogHeaders } from "@/lib/sku-catalog";
+import { type SkuDetails, parseSkuCatalogWorksheet } from "@/lib/sku-catalog";
 import { printWarehouseTaskSheet } from "@/lib/task-sheet-pdf";
 import { normalizeWarehouseLedgerRow, validateWarehouseLedgerHeaders, validateWarehouseLedgerRows, WAREHOUSE_LEDGER_HEADERS, WAREHOUSE_LEDGER_HISTORY_SHEET } from "@/lib/warehouse-ledger-excel";
 import { formatWarehouseDateTimeFixed, formatWarehouseTime, parseStoredTimestamp, previousWarehouseDateKey, toWarehouseDateTimeInput, warehouseDateKey, warehouseDateTimeInputToIso } from "@/lib/warehouse-time";
@@ -653,13 +653,7 @@ function SkuManagement({onImported,externalRefreshKey}:{onImported:(message:stri
     setImporting(true);setImportProgress(0);setError("");
     try {
       if(!file.name.toLowerCase().endsWith(".xlsx"))throw new Error("请选择 .xlsx 格式的 WMS_PRODUCT 文件");
-      const {headers,rows:sourceRows}=await readFirstWorksheet(await file.arrayBuffer());
-      validateSkuCatalogHeaders(headers);
-      const normalized=sourceRows.flatMap((row,index)=>{
-        const item=normalizeSkuCatalogRow(row,index+2);
-        return item?[item]:[];
-      });
-      if(!normalized.length)throw new Error("Excel 中没有可导入的 SKU 数据");
+      const normalized=parseSkuCatalogWorksheet(await readFirstWorksheet(await file.arrayBuffer()));
       const started=await postSkuCatalogImport<{importKey:string;importedAt:string}>({action:"start"});
       for(let index=0;index<normalized.length;index+=400) {
         await postSkuCatalogImport<{acceptedRows:number}>({
@@ -747,13 +741,7 @@ function LocationManagement({visible,locations,api,done,loading,externalError}:{
     setImporting(true);setError("");
     try {
       if(!file.name.toLowerCase().endsWith(".xlsx"))throw new Error("请选择 .xlsx 格式的库位文件");
-      const {headers,rows:sourceRows}=await readFirstWorksheet(await file.arrayBuffer());
-      validateLocationImportHeaders(headers);
-      const normalized=sourceRows.flatMap((row,index)=>{
-        const item=normalizeLocationImportRow(row,index+2);
-        return item?[item]:[];
-      });
-      validateUniqueLocationImportRows(normalized);
+      const normalized=parseLocationsWorksheet(await readFirstWorksheet(await file.arrayBuffer()));
       const response=await api("/api/v1/locations",{method:"POST",body:JSON.stringify({action:"import",rows:normalized})}) as {data?:{importedRows:number;createdRows:number;updatedRows:number}};
       if(!response.data)throw new Error("服务器没有返回库位导入结果");
       setPage(1);setDraft(null);setAdding(false);
