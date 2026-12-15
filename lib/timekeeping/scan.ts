@@ -84,7 +84,7 @@ export async function performScan(user:InternalUser,input:ScanInput,mode:"scan"|
     const action=ACTIONS[code];
     if(!snapshot.shift){
       if(action!=="CLOCKIN")return reject(tx,user,requestId,terminalId,code,requestedEmployeeId,null,"SHIFT_REQUIRED","员工当前不在岗，本次操作未执行",snapshot,409);
-      const preferred=projectCode
+      let preferred=projectCode
         ?await findActiveWorkItem(tx,projectCode)
         :snapshot.currentProject
           ?await findActiveWorkItem(tx,snapshot.currentProject.code)
@@ -95,7 +95,9 @@ export async function performScan(user:InternalUser,input:ScanInput,mode:"scan"|
       if(projectCode&&!preferred)return reject(tx,user,requestId,terminalId,projectCode,requestedEmployeeId,null,"UNKNOWN_CODE",`无法识别任务 ${projectCode}`,snapshot,404);
       if(preferred){
         const leadConflict=await findLeadWave(tx,requestedEmployeeId,preferred.id);
-        if(leadConflict)return reject(tx,user,requestId,terminalId,code,requestedEmployeeId,leadConflict.id,"LEAD_TASK_LOCKED",`该员工是波次 ${leadConflict.waveNo} 的主负责人，完结前不能切换任务`,snapshot,409);
+        if(leadConflict&&projectCode)return reject(tx,user,requestId,terminalId,code,requestedEmployeeId,leadConflict.id,"LEAD_TASK_LOCKED",`该员工是波次 ${leadConflict.waveNo} 的主负责人，完结前不能切换任务`,snapshot,409);
+        // A conflicting default must not prevent attendance. The lead can select the wave explicitly.
+        if(leadConflict)preferred=null;
       }
       const now=new Date().toISOString();
       const [shift]=await tx.insert(timeShifts).values({employeeId:requestedEmployeeId,workDate:workDate(now),clockIn:now,status:"open",createdAt:now}).returning();

@@ -40,9 +40,8 @@ async function readForm(request:Request,contentType:string){
   return new Response(new Blob(chunks),{headers:{"Content-Type":contentType}}).formData();
 }
 
-async function readWorkbook(file:File){
+async function readWorkbook(file:File,readSheet?:typeof readFirstWorksheet){
   const buffer=await file.arrayBuffer();
-  let worksheet;
   try{
     const zip=await JSZip.loadAsync(buffer);
     // Count expanded bytes before ExcelJS builds its in-memory workbook.
@@ -57,18 +56,19 @@ async function readWorkbook(file:File){
         }).once("end",resolve).once("error",reject);
       });
     }
-    worksheet=await readFirstWorksheet(buffer);
+    if(!readSheet)return await readFirstWorksheet(buffer);
   }catch(error){
     if(error instanceof UploadTooLarge)throw error;
     throw Error("无法读取 Excel，请使用有效的 .xlsx 工作簿");
   }
-  return worksheet;
+  return readSheet(buffer);
 }
 
 export async function importWorkbook<T>(
   request:Request,
   parse:(sheet:Awaited<ReturnType<typeof readFirstWorksheet>>,form:FormData)=>T,
   save:(input:T)=>Promise<Response>,
+  readSheet?:typeof readFirstWorksheet,
 ){
   const denied=await deny(request);
   if(denied)return denied;
@@ -84,7 +84,7 @@ export async function importWorkbook<T>(
       if(form.getAll("file").length!==1||!file||typeof file==="string"||!file.size||!file.name.toLowerCase().endsWith(".xlsx"))
         return reply({error:"请在 file 字段上传一份 .xlsx 文件"},400);
       if(file.size>fileLimit)throw new UploadTooLarge();
-      input=parse(await readWorkbook(file),form);
+      input=parse(await readWorkbook(file,readSheet),form);
     }catch(error){
       if(error instanceof UploadTooLarge)return reply({error:"文件超过 16 MiB 或解压后超过 48 MiB"},413);
       return reply({error:error instanceof Error?error.message:"文件格式无效"},400);

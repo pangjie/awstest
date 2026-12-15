@@ -582,6 +582,11 @@ html:not([lang="zh-CN"]) .time-dashboard-wave-table td { padding-inline: 6px; }
 .time-edit-fields textarea { resize: vertical; }
 .time-edit-fields p { margin: 0; color: #778599; font-size: 13px; }
 .time-wave-import { width: min(760px,100%); }
+.time-wave-import .time-error { white-space: pre-line; overflow-wrap: anywhere; max-height: 160px; overflow-y: auto; display: block; }
+.time-wave-drop { display: grid; gap: 5px; padding: 18px 12px; border: 1px dashed #8cace1; border-radius: 8px; background: #f5f9ff; color: #2456ae; font-size: 16px; }
+.time-wave-drop span { color: #526781; font-size: 13px; }
+.time-wave-drop:hover:not(:disabled),.time-wave-import[data-dragging=true] .time-wave-drop { background: #e7f0ff; border-color: #275ed3; }
+.time-wave-import[data-dragging=true] { outline: 3px solid #386ed9; }
 .time-wave-preview { display: grid; max-height: 220px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
 .time-wave-preview > div { display: grid; grid-template-columns: 160px 1fr auto; gap: 10px; padding: 8px 10px; border-bottom: 1px solid #edf1f5; font-size: 11px; }
 .time-wave-preview span,.time-wave-preview small { color: #7e8b9d; }

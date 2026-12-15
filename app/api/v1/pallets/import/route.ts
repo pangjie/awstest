@@ -5,7 +5,7 @@ import { locations, movements, pallets, skus, warehouseRevisions } from "../../.
 import { authorizePageAccess } from "../../../../../lib/internal-auth";
 import { normalizeReserveInventoryRow, validateReserveInventoryRows, type NormalizedReserveInventoryRow } from "../../../../../lib/reserve-inventory-excel";
 import { createPalletId, lockWarehouseInventory } from "../../../../../lib/warehouse-data";
-import { parseStoredTimestamp } from "../../../../../lib/warehouse-time";
+import { formatWarehouseDateTimeFixed, parseStoredTimestamp } from "../../../../../lib/warehouse-time";
 
 type ExistingPallet={
   id:string;
@@ -36,6 +36,7 @@ export async function POST(request:NextRequest) {
         "库龄（天）":"",
         "状态":row.status,
       },Number(row.sourceRow)||index+2);
+      if(item&&row.secondPrecision===true&&item.inboundAt.endsWith(".000Z"))item.secondPrecision=true;
       return item?[item]:[];
     });
     validateReserveInventoryRows(normalized);
@@ -71,6 +72,10 @@ export async function POST(request:NextRequest) {
         }
         if(existing.status==="depleted")throw new Error(`第 ${row.sourceRow} 行的托盘号 ${row.palletId} 已用于历史出库托盘，不能重新启用`);
         if(existing.status!==row.status)throw new Error(`第 ${row.sourceRow} 行的托盘 ${row.palletId} 当前状态与文件不一致；请刷新导出文件后重试`);
+        // A legacy sheet cannot express milliseconds. Keep them even when editing remarks.
+        if(row.secondPrecision&&formatWarehouseDateTimeFixed(existing.inboundAt)===formatWarehouseDateTimeFixed(row.inboundAt)){
+          row.inboundAt=storedIso(existing.inboundAt);
+        }
         const same=existing.sku.toUpperCase()===row.sku
           &&(existing.location??"").toUpperCase()===row.location
           &&existing.remarks===row.remarks

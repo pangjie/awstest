@@ -3,7 +3,7 @@ import { t, useLanguage } from "@/app/ui-language";
 
 import { ChangeEvent, FormEvent, Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { fetchWithTimeout } from "@/lib/client-fetch";
-import { downloadWorkbook, downloadWorksheet, readFirstWorksheet, readNamedWorksheet } from "@/lib/excel-workbook";
+import { downloadWorkbook, downloadWorksheet, readFirstWorksheet, readNamedWorksheet, readReserveCell } from "@/lib/excel-workbook";
 import { findLocationMatches } from "@/lib/location-search";
 import { LOCATION_IMPORT_HEADERS, parseLocationsWorksheet } from "@/lib/location-import";
 import { ALL_PAGE_KEYS, canAccessAnyPage, effectivePagePermissions, isTimekeepingPageKey, NAVIGATION_DEFINITIONS, PAGE_DEFINITIONS, WAREHOUSE_DATA_TABS, type PageKey, type PageLabel, type TimekeepingPageKey, type WarehouseDataTabKey } from "@/lib/page-permissions";
@@ -12,7 +12,7 @@ import { buildReserveSkuStatistics } from "@/lib/reserve-statistics";
 import { type SkuDetails, parseSkuCatalogWorksheet } from "@/lib/sku-catalog";
 import { printWarehouseTaskSheet } from "@/lib/task-sheet-pdf";
 import { normalizeWarehouseLedgerRow, validateWarehouseLedgerHeaders, validateWarehouseLedgerRows, WAREHOUSE_LEDGER_HEADERS, WAREHOUSE_LEDGER_HISTORY_SHEET } from "@/lib/warehouse-ledger-excel";
-import { formatWarehouseDateTimeFixed, formatWarehouseTime, parseStoredTimestamp, previousWarehouseDateKey, toWarehouseDateTimeInput, warehouseDateKey, warehouseDateTimeInputToIso } from "@/lib/warehouse-time";
+import { formatWarehouseDateTimeFixed, formatWarehouseExcelTime, formatWarehouseTime, parseStoredTimestamp, previousWarehouseDateKey, toWarehouseDateTimeInput, warehouseDateKey, warehouseDateTimeInputToIso } from "@/lib/warehouse-time";
 import { addDays } from "@/lib/timekeeping/time";
 import { useWarehouseLocationCatalog } from "./warehouse-location-catalog";
 import { catalogHeaders } from "@/lib/warehouse-location-catalog";
@@ -540,10 +540,10 @@ function ReserveTable({pallets,locations,selected,setSelected,onFlow,notify,done
     setImporting(true);setImportError("");
     try {
       if(!file.name.toLowerCase().endsWith(".xlsx"))throw new Error("请选择 .xlsx 格式的备库总表文件");
-      const {headers,rows:sourceRows}=await readNamedWorksheet(await file.arrayBuffer(),RESERVE_INVENTORY_SHEET);
+      const {headers,rows:sourceRows,rowNumbers}=await readNamedWorksheet(await file.arrayBuffer(),RESERVE_INVENTORY_SHEET,readReserveCell);
       validateReserveInventoryHeaders(headers);
       const normalized=sourceRows.flatMap((row,index)=>{
-        const item=normalizeReserveInventoryRow(row,index+2);
+        const item=normalizeReserveInventoryRow(row,rowNumbers[index]);
         return item?[item]:[];
       });
       validateReserveInventoryRows(normalized);
@@ -1312,7 +1312,7 @@ async function downloadWarehouseLedgerWorkbook(movementRows:Movement[],palletRow
   const historyValues:Array<Array<string|number>>=[
     [...WAREHOUSE_LEDGER_HEADERS],
     ...ordered.map(movement=>[
-      movement.sourceId??movement.id,formatWarehouseDateTimeFixed(movement.occurredAt),actionLabel[movement.action],movement.sku,movement.palletId,
+      movement.sourceId??movement.id,formatWarehouseExcelTime(movement.occurredAt),actionLabel[movement.action],movement.sku,movement.palletId,
       movement.fromLocation??"",movement.fromLocationType?locationTypeLabel(movement.fromLocationType):"",
       movement.toLocation??"",movement.toLocationType?locationTypeLabel(movement.toLocationType):"",
       movement.remarks?.trim()??"",movement.taskId??"",movement.operatorUsername??"",movement.operator??"",
@@ -1345,7 +1345,7 @@ async function downloadWarehouseLedgerWorkbook(movementRows:Movement[],palletRow
   await downloadWorkbook({
     fileName:`内库仓库台账-${dateKey(new Date().toISOString())}.xlsx`,
     sheets:[
-      {sheetName:WAREHOUSE_LEDGER_HISTORY_SHEET,rows:historyValues,widths:[10,22,15,26,24,18,16,18,16,36,22,18,18],autoFilter:`A1:M${historyValues.length}`},
+      {sheetName:WAREHOUSE_LEDGER_HISTORY_SHEET,rows:historyValues,widths:[10,34,15,26,24,18,16,18,16,36,22,18,18],autoFilter:`A1:M${historyValues.length}`},
       {sheetName:"SKU汇总",rows:skuValues,widths:[28,14,52,14,22],autoFilter:`A1:E${skuValues.length}`},
       {sheetName:"库位汇总",rows:locationValues,widths:[20,16,12,10,12,44,12,12,22],autoFilter:`A1:I${locationValues.length}`},
     ],
@@ -1355,10 +1355,10 @@ async function downloadWarehouseLedgerWorkbook(movementRows:Movement[],palletRow
 async function downloadReserveWorkbook(rows:ReserveRow[]) {
   const values=[
     [...RESERVE_INVENTORY_HEADERS],
-    ...rows.map(row=>[row.location.code,`${row.slotIndex}/${row.location.capacity}`,row.pallet?.sku??"",row.pallet?.id??"",row.pallet?.remarks??"",row.pallet?formatWarehouseDateTimeFixed(row.pallet.inboundAt):"",row.pallet?.ageDays??"",reserveStatusLabel(reserveRowStatus(row))]),
+    ...rows.map(row=>[row.location.code,`${row.slotIndex}/${row.location.capacity}`,row.pallet?.sku??"",row.pallet?.id??"",row.pallet?.remarks??"",row.pallet?formatWarehouseExcelTime(row.pallet.inboundAt):"",row.pallet?.ageDays??"",reserveStatusLabel(reserveRowStatus(row))]),
   ];
   await downloadWorksheet({
     rows:values,sheetName:RESERVE_INVENTORY_SHEET,fileName:`内库备库总表-${dateKey(new Date().toISOString())}.xlsx`,
-    widths:[14,14,14,30,36,22,12,16],autoFilter:`A1:H${values.length}`,
+    widths:[14,14,14,30,36,34,12,16],autoFilter:`A1:H${values.length}`,
   });
 }

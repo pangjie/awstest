@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "../../../../../db";
 import { ensureTimekeepingSchema } from "../../../../../db/timekeeping-runtime";
@@ -6,10 +6,10 @@ import { timeWorkItems,timeWorkSessions } from "../../../../../db/timekeeping-sc
 import { authorizePageAccess } from "../../../../../lib/internal-auth";
 import { lockTimekeeping, recordTimeRevision } from "../../../../../lib/timekeeping/data";
 import { readWorkItems } from "../../../../../lib/timekeeping/read-model";
-import { normalizeCount, normalizeWaveCode, splitChannel } from "../../../../../lib/timekeeping/waves";
+import { importWaves } from "@/lib/timekeeping/import-waves";
+import type { WorkItemInput } from "@/lib/timekeeping/waves";
 
 export const dynamic="force-dynamic";
-const WAVE_NUMBER_PATTERN=/^W[A-Z0-9-]{8,}$/;
 
 export async function GET(){
   const access=await authorizePageAccess("time-scan","time-dashboard");
@@ -20,37 +20,8 @@ export async function GET(){
 export async function POST(request:NextRequest){
   const access=await authorizePageAccess("time-dashboard");
   if(!access.authorized)return denied(access);
-  await ensureTimekeepingSchema();
   const payload=await request.json().catch(()=>({})) as WorkItemInput&{items?:WorkItemInput[]};
-  const rawItems=Array.isArray(payload.items)?payload.items:[payload];
-  if(!rawItems.length||rawItems.length>250)return error("每次可导入 1–250 条波次",400);
-  const requestDuplicates=new Set<string>();
-  const seen=new Set<string>();
-  const items=rawItems.map(normalizeItem).filter(item=>{if(seen.has(item.waveNo)){requestDuplicates.add(item.waveNo);return false}seen.add(item.waveNo);return true});
-  if(items.some(item=>!WAVE_NUMBER_PATTERN.test(item.waveNo)))return error("波次缺少有效的波次号",400);
-  try{
-    const result=await getDb().transaction(async tx=>{
-      await lockTimekeeping(tx);
-      const existing=await tx.select({waveNo:timeWorkItems.waveNo,status:timeWorkItems.status}).from(timeWorkItems).where(inArray(timeWorkItems.waveNo,items.map(item=>item.waveNo)));
-      const completed=existing.find(item=>item.status==="completed");
-      if(completed)return {error:`波次 ${completed.waveNo} 已完结，不能重新导入`,status:409 as const};
-      const existingNumbers=new Set(existing.map(item=>item.waveNo));
-      const importable=items.filter(item=>!existingNumbers.has(item.waveNo));
-      const skipped=Array.from(new Set([...requestDuplicates,...existingNumbers].filter((item):item is string=>Boolean(item))));
-      if(!importable.length)return {imported:0,skipped};
-      const max=(await tx.select({value:sql<number>`COALESCE(MAX(${timeWorkItems.sortOrder}),0)`}).from(timeWorkItems).where(eq(timeWorkItems.workType,"wave")))[0];
-      const createdAt=new Date().toISOString();
-      await tx.insert(timeWorkItems).values(importable.map((item,index)=>({...item,sortOrder:Number(max?.value??0)+index+1,status:"active" as const,createdAt})));
-      await recordTimeRevision(tx);
-      return {imported:importable.length,skipped};
-    });
-    if(typeof result.error==="string")return error(result.error,result.status??400);
-    const suffix=result.skipped.length?`，跳过重复波次 ${result.skipped.join("、")}`:"";
-    return NextResponse.json({ok:true,...result,message:result.imported?`已保存 ${result.imported} 个当前波次${suffix}`:`没有新增波次${suffix}`},{status:result.imported?201:200});
-  }catch(cause){
-    if((cause as {code?:string}).code==="23505")return error("波次号与现有记录重复",409);
-    throw cause;
-  }
+  return importWaves(Array.isArray(payload?.items)?payload.items:[payload]);
 }
 
 export async function PATCH(request:NextRequest){
@@ -99,7 +70,5 @@ export async function DELETE(request:NextRequest){
   return NextResponse.json({ok:true,message:result.message});
 }
 
-type WorkItemInput={barcode?:unknown;code?:unknown;waveNo?:unknown;client?:unknown;channelName?:unknown;channelType?:unknown;skuCount?:unknown;orderCount?:unknown;pieceCount?:unknown};
-function normalizeItem(item:WorkItemInput){const waveNo=normalizeWaveCode(item.waveNo)||normalizeWaveCode(item.barcode)||normalizeWaveCode(item.code);const channel=splitChannel(String(item.channelName??item.client??"").slice(0,80)||"其他",item.channelType);return {barcode:waveNo,code:waveNo,waveNo,name:`${channel.name} · ${channel.type}`,client:channel.name,channelName:channel.name,channelType:channel.type,workType:"wave" as const,skuCount:normalizeCount(item.skuCount),orderCount:normalizeCount(item.orderCount),pieceCount:normalizeCount(item.pieceCount)}}
 function error(message:string,status:number){return NextResponse.json({ok:false,error:message},{status})}
 function denied(access:{status:401|403;message:string}){return error(access.message,access.status)}

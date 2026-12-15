@@ -42,6 +42,18 @@ export function formatWarehouseDateTimeFixed(value:string|Date) {
   return `${parts.year}-${pad(parts.month)}-${pad(parts.day)} ${pad(parts.hour)}:${pad(parts.minute)}:${pad(parts.second)}`;
 }
 
+// Keep the UTC offset so the two 01:xx hours on the autumn clock change stay distinct.
+const offsetFormatter=new Intl.DateTimeFormat("en-US",{timeZone:WAREHOUSE_TIME_ZONE,timeZoneName:"longOffset"});
+export function formatWarehouseExcelTime(value:string|Date) {
+  const date=parseStoredTimestamp(value);
+  const offset=offsetFormatter.formatToParts(date).find(part=>part.type==="timeZoneName")!.value.slice(3);
+  return formatWarehouseDateTimeFixed(date)+"."+String(date.getUTCMilliseconds()).padStart(3,"0")+offset;
+}
+
+export function isLegacyWarehouseTime(value:unknown) {
+  return typeof value==="string"&&/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value.trim());
+}
+
 export function toWarehouseDateTimeInput(value:string|Date) {
   const parts=new Intl.DateTimeFormat("en-US",{
     timeZone:WAREHOUSE_TIME_ZONE,
@@ -89,18 +101,19 @@ export function warehouseDateTimeInputToIso(value:string) {
   return new Date(candidate).toISOString();
 }
 
+const warehouseFormatter=new Intl.DateTimeFormat("en-US",{
+  timeZone:WAREHOUSE_TIME_ZONE,
+  year:"numeric",
+  month:"2-digit",
+  day:"2-digit",
+  hour:"2-digit",
+  minute:"2-digit",
+  second:"2-digit",
+  hourCycle:"h23",
+});
+
 function warehouseParts(value:Date) {
-  const parts=new Intl.DateTimeFormat("en-US",{
-    timeZone:WAREHOUSE_TIME_ZONE,
-    year:"numeric",
-    month:"2-digit",
-    day:"2-digit",
-    hour:"2-digit",
-    minute:"2-digit",
-    second:"2-digit",
-    hour12:false,
-    hourCycle:"h23",
-  }).formatToParts(value);
+  const parts=warehouseFormatter.formatToParts(value);
   const part=(type:Intl.DateTimeFormatPartTypes)=>Number(parts.find(item=>item.type===type)?.value??0);
   return {
     year:part("year"),

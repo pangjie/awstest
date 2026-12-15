@@ -1,5 +1,5 @@
 import { normalizeLocationImportType, type LocationImportType } from "./location-import";
-import { warehouseDateTimeInputToIso } from "./warehouse-time";
+import { isLegacyWarehouseTime, warehouseDateTimeInputToIso } from "./warehouse-time";
 
 export const WAREHOUSE_LEDGER_HISTORY_SHEET = "操作历史";
 export const WAREHOUSE_LEDGER_IMPORT_MAX_ROWS = 10_000;
@@ -24,6 +24,7 @@ export type LedgerAction = "inbound" | "pick" | "partial_pick" | "move" | "retur
 export type NormalizedWarehouseLedgerRow = {
   sourceId:number|null;
   occurredAt:string;
+  secondPrecision?:boolean;
   action:LedgerAction;
   sku:string;
   palletId:string;
@@ -87,7 +88,8 @@ export function normalizeWarehouseLedgerRow(row:Record<string,unknown>,sourceRow
   if(!palletId)throw new Error(`第 ${sourceRow} 行缺少托盘号`);
   const fromLocationType=normalizeLedgerLocationType(row["起始库位类型"],fromLocation,sourceRow,"起始");
   const toLocationType=normalizeLedgerLocationType(row["目标库位类型"],toLocation,sourceRow,"目标");
-  return {sourceId,occurredAt,action,sku,palletId,fromLocation,fromLocationType,toLocation,toLocationType,remarks,taskId,operatorUsername,operatorName,sourceRow};
+  return {sourceId,occurredAt,action,sku,palletId,fromLocation,fromLocationType,toLocation,toLocationType,remarks,taskId,operatorUsername,operatorName,sourceRow,
+    ...(isLegacyWarehouseTime(occurredAtText)?{secondPrecision:true}:{})};
 }
 
 export function validateWarehouseLedgerRows(rows:NormalizedWarehouseLedgerRow[]) {
