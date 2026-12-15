@@ -743,7 +743,7 @@ test("round-trips reserve inventory rows while ignoring exported empty slots",as
   const row=reserve.normalizeReserveInventoryRow(source,3);
   assert.deepEqual(row,{
     location:"A-1",slotIndex:2,slotCapacity:4,sku:"SKU-1",palletId:"P-1",remarks:"测试",
-    inboundAt:"2026-08-24T16:30:00.000Z",status:"in_stock",sourceRow:3,
+    inboundAt:"2026-08-24T16:30:00.000Z",secondPrecision:true,status:"in_stock",sourceRow:3,
   });
   assert.throws(()=>reserve.validateReserveInventoryRows([row,{...row,sourceRow:6}]),/托盘号重复/);
   assert.throws(()=>reserve.normalizeReserveInventoryRow({...source,"托盘位":"5/4"},7),/托盘位格式无效/);
@@ -759,7 +759,7 @@ test("distinguishes ledger records by source ID, operator and historical remarks
   };
   const row=ledger.normalizeWarehouseLedgerRow(source,2);
   assert.deepEqual(row,{
-    sourceId:41,occurredAt:"2026-08-24T16:30:00.000Z",action:"adjust",sku:"SKU-1",palletId:"P-1",
+    sourceId:41,occurredAt:"2026-08-24T16:30:00.000Z",secondPrecision:true,action:"adjust",sku:"SKU-1",palletId:"P-1",
     fromLocation:"A-1",fromLocationType:"reserve",toLocation:"A-1",toLocationType:"reserve",remarks:"历史备注",
     taskId:"TASK-1",operatorUsername:"admin",operatorName:"管理员",sourceRow:2,
   });

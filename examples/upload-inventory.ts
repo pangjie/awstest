@@ -30,7 +30,7 @@ async function checkResponse(response: Response) {
 
 type IntegrationConfig = { baseUrl: string; token: string };
 
-function integrationEndpoint(kind: "current-inventory" | "sku-catalog" | "pick-locations", config?: IntegrationConfig) {
+function integrationEndpoint(kind: "current-inventory" | "sku-catalog" | "pick-locations" | "waves", config?: IntegrationConfig) {
   const base = config?.baseUrl ?? (process.env.NEIKU_API_BASE_URL || process.env.INVENTORY_UPLOAD_URL);
   const token = config?.token ?? process.env.NEIKU_API_TOKEN ?? process.env.INVENTORY_UPLOAD_TOKEN;
   if (!base || !token) throw new Error("请配置内库地址和对接密钥");
@@ -61,6 +61,12 @@ export function uploadSkuCatalog(file: Blob, filename: string, config?: Integrat
 export function uploadPickLocations(file: Blob, filename: string, config?: IntegrationConfig) {
   return postWorkbook<{ok:true;importedRows:number;createdRows:number;updatedRows:number}>(
     integrationEndpoint("pick-locations", config), file, filename,
+  );
+}
+
+export function uploadWaves(file: Blob, filename: string, config?: IntegrationConfig) {
+  return postWorkbook<{ok:true;imported:number;skipped:string[];message:string}>(
+    integrationEndpoint("waves", config), file, filename,
   );
 }
 

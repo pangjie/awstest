@@ -1,7 +1,7 @@
-import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, ne, or, sql } from "drizzle-orm";
 import { getDb } from "../../db";
 import { ensureTimekeepingSchema } from "../../db/timekeeping-runtime";
-import { timeEmployees,timeRevisions,timeShifts,timeWaveAssignments,timeWorkItems,timeWorkSessions } from "../../db/timekeeping-schema";
+import { timeEmployees,timeRevisions,timeScanEvents,timeShifts,timeWaveAssignments,timeWorkItems,timeWorkSessions } from "../../db/timekeeping-schema";
 import { addDays, localDateTimeToIso, workDate } from "./time";
 
 type Database=ReturnType<typeof getDb>;
@@ -37,22 +37,32 @@ export async function getEmployeeSnapshot(identifier:number|string,db:Pick<Datab
     :(await db.select().from(timeEmployees).where(or(eq(timeEmployees.employeeCode,identifier),eq(timeEmployees.badgeCode,identifier))).limit(1))[0];
   if(!employee)return null;
   const today=workDate();
-  const todayShifts=await db.select().from(timeShifts).where(and(eq(timeShifts.employeeId,employee.id),eq(timeShifts.workDate,today))).orderBy(desc(timeShifts.clockIn));
+  const todayShifts=await db.select().from(timeShifts).where(and(eq(timeShifts.employeeId,employee.id),eq(timeShifts.workDate,today))).orderBy(desc(timeShifts.clockIn),desc(timeShifts.id));
   const shift=todayShifts.find(item=>item.status==="open")??null;
   const activeSession=shift?(await db.select({id:timeWorkSessions.id,startedAt:timeWorkSessions.startedAt,workItemId:timeWorkItems.id,code:timeWorkItems.code,name:timeWorkItems.name,workType:timeWorkItems.workType,waveNo:timeWorkItems.waveNo,status:timeWorkItems.status,role:timeWaveAssignments.role})
     .from(timeWorkSessions).innerJoin(timeWorkItems,eq(timeWorkSessions.workItemId,timeWorkItems.id))
     .leftJoin(timeWaveAssignments,and(eq(timeWaveAssignments.workItemId,timeWorkItems.id),eq(timeWaveAssignments.employeeId,employee.id)))
     .where(and(eq(timeWorkSessions.employeeId,employee.id),isNull(timeWorkSessions.endedAt))).limit(1))[0]??null:null;
-  const latestTodaySession=!activeSession?(await db.select({id:timeWorkSessions.id,startedAt:timeWorkSessions.startedAt,workItemId:timeWorkItems.id,code:timeWorkItems.code,name:timeWorkItems.name,workType:timeWorkItems.workType,waveNo:timeWorkItems.waveNo,status:timeWorkItems.status,role:timeWaveAssignments.role})
+  const latestTodaySession=!shift&&todayShifts.length?(await db.select({
+    shiftId:timeWorkSessions.shiftId,endedAt:timeWorkSessions.endedAt,interruptedAt:timeWorkItems.interruptedAt,
+    id:timeWorkSessions.id,startedAt:timeWorkSessions.startedAt,workItemId:timeWorkItems.id,code:timeWorkItems.code,name:timeWorkItems.name,workType:timeWorkItems.workType,waveNo:timeWorkItems.waveNo,status:timeWorkItems.status,role:timeWaveAssignments.role})
     .from(timeWorkSessions).innerJoin(timeWorkItems,eq(timeWorkSessions.workItemId,timeWorkItems.id))
     .innerJoin(timeShifts,eq(timeWorkSessions.shiftId,timeShifts.id))
     .leftJoin(timeWaveAssignments,and(eq(timeWaveAssignments.workItemId,timeWorkItems.id),eq(timeWaveAssignments.employeeId,employee.id)))
     .where(and(eq(timeWorkSessions.employeeId,employee.id),eq(timeShifts.workDate,today))).orderBy(desc(timeWorkSessions.startedAt),desc(timeWorkSessions.id)).limit(1))[0]??null:null;
   const pausedStandard=latestTodaySession?.workType==="standard"&&latestTodaySession.status==="active"?latestTodaySession:null;
-  const attachedWave=!shift&&!pausedStandard?(await db.select({id:timeWorkSessions.id,startedAt:timeWorkSessions.startedAt,workItemId:timeWorkItems.id,code:timeWorkItems.code,name:timeWorkItems.name,workType:timeWorkItems.workType,waveNo:timeWorkItems.waveNo,status:timeWorkItems.status,role:timeWaveAssignments.role})
-    .from(timeWorkSessions).innerJoin(timeWorkItems,eq(timeWorkSessions.workItemId,timeWorkItems.id))
-    .leftJoin(timeWaveAssignments,and(eq(timeWaveAssignments.workItemId,timeWorkItems.id),eq(timeWaveAssignments.employeeId,employee.id)))
-    .where(and(eq(timeWorkSessions.employeeId,employee.id),eq(timeWorkItems.workType,"wave"),eq(timeWorkItems.status,"active"))).orderBy(desc(timeWorkSessions.startedAt)).limit(1))[0]??null:null;
+  // Sign Out closes the active session and its shift with the same timestamp.
+  let attachedWave=latestTodaySession?.workType==="wave"&&latestTodaySession.status==="active"
+    &&!latestTodaySession.interruptedAt&&latestTodaySession.shiftId===todayShifts[0]?.id
+    &&latestTodaySession.endedAt!==null&&latestTodaySession.endedAt===todayShifts[0].clockOut
+    ?latestTodaySession:null;
+  if(attachedWave?.endedAt){
+    // An interruption can coincide with Sign Out. The saved punch identifies the task actually paused.
+    const [punch]=await db.select({workItemId:timeScanEvents.workItemId}).from(timeScanEvents)
+      .where(and(eq(timeScanEvents.employeeId,employee.id),eq(timeScanEvents.eventType,"CLOCK_OUT"),gte(timeScanEvents.occurredAt,attachedWave.endedAt)))
+      .orderBy(desc(timeScanEvents.occurredAt)).limit(1);
+    if(punch&&punch.workItemId!==attachedWave.workItemId)attachedWave=null;
+  }
   const currentProject=activeSession??pausedStandard??attachedWave;
   const now=Date.now();
   const onDutyMs=todayShifts.reduce((total,item)=>total+Math.max(0,new Date(item.clockOut??now).getTime()-new Date(item.clockIn).getTime()),0);

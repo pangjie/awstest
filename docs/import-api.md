@@ -8,6 +8,7 @@
 | 更新当前库存 | POST `/api/v1/imports/current-inventory` | file、revision | 替换整个仓库的快照 |
 | SKU 管理 → 导入 SKU 数据 | POST `/api/v1/imports/sku-catalog` | file | 按 SKU 新增或更新 |
 | 库位管理 → 批量导入拣货库位 | POST `/api/v1/imports/pick-locations` | file | 按拣货库位编码新增或更新容量 |
+| 现场看板 → 导入当前波次 | POST `/api/v1/imports/waves` | file | 按「波次表」顺序添加当前波次 |
 
 ## 一次配置
 
@@ -99,6 +100,41 @@ curl --fail-with-body \
 {"ok":true,"importedRows":2,"createdRows":1,"updatedRows":1}
 ```
 
+## 4. 导入波次规划
+
+在「现场看板 → 导入波次」窗口拖入整份规划文件或点击选择文件，会立即导入「波次表」。粘贴文本时仍需点击导入。通过 API 上传同一份文件可使用以下命令。
+
+```bash
+curl --fail-with-body \
+  -H "Authorization: Bearer $NEIKU_API_TOKEN" \
+  -F "file=@/path/to/波次规划.xlsx" \
+  https://dldvn9qewx9fn.cloudfront.net/api/v1/imports/waves
+```
+
+Node.js / TypeScript 调用示例使用上面的共用密钥和 [upload-inventory.ts](../examples/upload-inventory.ts)。
+
+```ts
+import { openAsBlob } from "node:fs";
+import { uploadWaves } from "./upload-inventory.js";
+
+const result = await uploadWaves(await openAsBlob("/path/to/波次规划.xlsx"), "波次规划.xlsx", {
+  baseUrl: "https://dldvn9qewx9fn.cloudfront.net",
+  token: process.env.NEIKU_API_TOKEN!,
+});
+console.log(result.imported, result.skipped);
+```
+
+- 工作表须命名为「波次表」，位置不限。第一行须包含「渠道类型、波次号、类型、SKU数量、应拣单数、应拣件数」，列顺序不限。忽略分组标题、空行、分隔线、姓名、分发时间和结束时间。
+- 渠道类型末尾的爆品、单件、多件、混件优先于「类型」列。例如 Gofo爆品 配合 单件 会识别为 Gofo 的爆品。数量须为 0 至 10,000,000 的整数。
+- 数字渠道按纯零格式保留前导零。例如数值 24 配合格式 `0000` 导入为 `0024`，普通数值 24 导入为 `24`。
+- 公式使用文件内已保存的结果，包含数字 0。遇到 Excel 错误、公式缺少计算结果或 `[object Object]` 时，整批拒绝并提示行号和列名（最多列出 10 处）。请修正错误，在 Excel 中重新计算并保存后再上传。
+- 每次 1–250 行波次，按导入时刻加入当前波次。文件名中的日期不参与计算。文件内相同波次号取第一行，系统已有的未完结波次跳过，保留原有数据。任何一行无效会返回 400，遇到已完结的波次号会返回 409，两种情况整批取消。
+- 有新增时返回 201，全部重复时返回 200。`imported` 是新增数量，`skipped` 是跳过的重复波次号列表，按号码去重。
+
+```json
+{"ok":true,"imported":2,"skipped":[],"message":"已保存 2 个当前波次"}
+```
+
 ## 文件限制与错误处理
 
 POST 使用 `multipart/form-data`，`file` 字段恰好一个非空的 .xlsx。curl 和 FormData 会自动填写请求头及 boundary。单份文件最多 16 MiB，解压后最多 48 MiB。每个服务进程同时处理一份机器上传。每个文件的写入在数据库中整体提交。
@@ -107,7 +143,7 @@ POST 使用 `multipart/form-data`，`file` 字段恰好一个非空的 .xlsx。c
 |---|---|
 | 400 | 文件、列名、行数据或表单不符。根据响应 `{"error":"具体原因"}` 修正。 |
 | 401 | 缺少 Bearer 密钥或密钥不匹配。核对账号环境和原始值。 |
-| 409 | 库存版本或仓库冲突，或拣货库位当前占用超出请求容量。核对数据后再提交。 |
+| 409 | 库存版本或仓库冲突、拣货库位当前占用超出请求容量，或波次已经完结。核对数据后再提交。 |
 | 413 | 文件或解压内容太大。库存快照必须整仓上传。 |
 | 429 | 此进程正在导入另一份文件。等待其结束。 |
 | 503 | 内库端密钥未配置、已停用或暂时无法读取。 |

@@ -6,7 +6,7 @@ import { locations, movements, pallets, skus, tasks, users, warehouseRevisions }
 import { authorizePageAccess } from "../../../../lib/internal-auth";
 import { normalizeWarehouseLedgerRow, validateWarehouseLedgerRows, type NormalizedWarehouseLedgerRow } from "../../../../lib/warehouse-ledger-excel";
 import { lockWarehouseInventory } from "../../../../lib/warehouse-data";
-import { parseStoredTimestamp } from "../../../../lib/warehouse-time";
+import { formatWarehouseDateTimeFixed, parseStoredTimestamp } from "../../../../lib/warehouse-time";
 
 export async function GET(request:NextRequest) {
   const access=await authorizePageAccess("warehouse-ledger");
@@ -71,6 +71,7 @@ export async function POST(request:NextRequest) {
         "起始库位类型":row.fromLocationType,"目标库位":row.toLocation,"目标库位类型":row.toLocationType,
         "备注说明":row.remarks,"任务号":row.taskId,"操作账号":row.operatorUsername,"操作人":row.operatorName,
       },Number(row.sourceRow)||index+2);
+      if(item&&row.secondPrecision===true&&item.occurredAt.endsWith(".000Z"))item.secondPrecision=true;
       return item?[item]:[];
     });
     validateWarehouseLedgerRows(normalized);
@@ -144,17 +145,25 @@ export async function POST(request:NextRequest) {
 
       const existingFingerprints=new Set<string>();
       const existingRows=await selectExistingMovements(tx,inArray(movements.palletId,palletIds));
-      const existingSourceFingerprints=new Set(existingRows.map(sourceFingerprint));
-      for(const row of existingRows)existingFingerprints.add(contentFingerprint(row));
+      const existingSourceFingerprints=new Set<string>();
+      const legacy=normalized.some(row=>row.secondPrecision);
+      function remember(row:ExistingMovement){
+        for(const secondPrecision of legacy?[false,true]:[false]){
+          const fingerprint=contentFingerprint(row,secondPrecision);
+          existingFingerprints.add(fingerprint);
+          existingSourceFingerprints.add(sourceFingerprint(row.sourceId,fingerprint));
+        }
+      }
+      existingRows.forEach(remember);
       const created:NormalizedWarehouseLedgerRow[]=[];
       for(const row of normalized) {
         const comparable=inputComparable(row,locationByKey,operatorByRow.get(row));
+        const fingerprint=contentFingerprint(comparable,row.secondPrecision);
         const duplicate=row.sourceId===null
-          ?existingFingerprints.has(contentFingerprint(comparable))
-          :existingSourceFingerprints.has(sourceFingerprint(comparable));
+          ?existingFingerprints.has(fingerprint)
+          :existingSourceFingerprints.has(sourceFingerprint(row.sourceId,fingerprint));
         if(duplicate)continue;
-        existingFingerprints.add(contentFingerprint(comparable));
-        existingSourceFingerprints.add(sourceFingerprint(comparable));
+        remember(comparable);
         created.push(row);
       }
       const values=(row:NormalizedWarehouseLedgerRow)=>({
@@ -194,13 +203,14 @@ function selectExistingMovements(tx:DatabaseTransaction,condition:SQL) {
     .leftJoin(pallets,eq(movements.palletId,pallets.id)).leftJoin(users,eq(movements.operatorId,users.id)).where(condition);
 }
 
-function contentFingerprint(row:ExistingMovement) {
-  return [row.palletId,row.sku,row.action,storedIso(row.occurredAt),row.taskId??"",row.fromLocationId??0,row.toLocationId??0,
+function contentFingerprint(row:ExistingMovement,secondPrecision=false) {
+  const time=secondPrecision?formatWarehouseDateTimeFixed(row.occurredAt):storedIso(row.occurredAt);
+  return [row.palletId,row.sku,row.action,time,row.taskId??"",row.fromLocationId??0,row.toLocationId??0,
     row.remarks,row.operatorUsername,row.operatorName].join("\u001f");
 }
 
-function sourceFingerprint(row:ExistingMovement) {
-  return `${row.sourceId}\u001f${contentFingerprint(row)}`;
+function sourceFingerprint(sourceId:number,fingerprint:string) {
+  return `${sourceId}\u001f${fingerprint}`;
 }
 
 type LedgerOperator={id:number;username:string;name:string}|null|undefined;

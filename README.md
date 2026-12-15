@@ -128,7 +128,7 @@ Terraform 只创建 `aws-miniflow/initial-admin` Secrets Manager 容器，不把
 
 ## 数据库与回滚
 
-当前库存、SKU 和拣货库位的机器上传使用每个环境自己的共用密钥。[接口、模板、回执及 Node 调用示例](docs/import-api.md)
+当前库存、SKU、拣货库位和波次规划的机器上传使用每个环境自己的共用密钥。[接口、模板、回执及 Node 调用示例](docs/import-api.md)
 
 波次公开下载链接及调用示例见 [波次导出 API 使用说明](docs/wave-export-api.md)。接口为 `/api/v1/exports/waves?date=YYYY-MM-DD`，无需登录或密钥，所有访问者共用每日 100 次、每分钟 6 次及单并发限制。导出包含员工姓名，请仅在接受数据公开的环境部署。
 

@@ -4,10 +4,11 @@ import { t, useLanguage, taskText } from "@/app/ui-language";
 import { createPortal } from "react-dom";
 import { workDate } from "@/lib/timekeeping/time";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { Dispatch, FormEvent, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { fetchWithTimeout } from "@/lib/client-fetch";
 import { downloadWorkbook } from "@/lib/excel-workbook";
-import { parseWaveText, type ParsedWave } from "@/lib/timekeeping/waves";
+import { readWaveWorksheet } from "@/lib/timekeeping/wave-workbook";
+import { parseWaveText, parseWaveWorksheet, type ParsedWave } from "@/lib/timekeeping/waves";
 import { timeApi } from "./api";
 import { formatClockWithSeconds, formatDurationWithSeconds, stateLabel, waveHourlyPieces } from "./format";
 import type { DashboardFilterKey, DashboardFilters, DashboardResponse, DashboardSortKey, DashboardSortState, WorkItem } from "./types";
@@ -29,6 +30,12 @@ export default function DashboardPage({titleTarget,date,exportStartDate,exportEn
   useLanguage();
   const [todayExportError,setTodayExportError]=useState("");
   const [todayExportPending,setTodayExportPending]=useState(false);
+  const [receipt,setReceipt]=useState<ImportReceipt|null>(null);
+  useEffect(()=>{
+    if(!receipt)return;
+    const timer=window.setTimeout(()=>setReceipt(null),4000);
+    return()=>window.clearTimeout(timer);
+  },[receipt]);
   const [data,setData]=useState<DashboardResponse|null>(null);
   const [now,setNow]=useState(()=>Date.now());
   const [openFilter,setOpenFilter]=useState<DashboardFilterKey|null>(null);
@@ -209,7 +216,8 @@ export default function DashboardPage({titleTarget,date,exportStartDate,exportEn
       </section>
     </div>
 
-    {importOpen&&<WaveImportModal close={closeImport} saved={async()=>{closeImport();await load(date)}}/>}
+    {receipt&&<div className="toast" role="status">{t("新增 {0} 个波次，跳过 {1} 个重复波次",{0:receipt.imported,1:receipt.skipped.length})}</div>}
+    {importOpen&&<WaveImportModal close={closeImport} saved={async result=>{setReceipt(result);closeImport();await load(date)}}/>}
   </div>;
 }
 
@@ -280,11 +288,84 @@ function WaveRow({item,pending,complete,interrupt,remove,openScan}:{item:WorkIte
 }
 
 
-function WaveImportModal({close,saved}:{close:()=>void;saved:()=>Promise<void>}){
+type ImportReceipt={imported:number;skipped:string[]};
+
+function WaveImportModal({close,saved}:{close:()=>void;saved:(result:ImportReceipt)=>Promise<void>}){
   useLanguage();
-  const [text,setText]=useState("");const [error,setError]=useState("");const [pending,setPending]=useState(false);const parsed=useMemo(()=>parseWaveText(text),[text]);
-  const submit=async(event:FormEvent)=>{event.preventDefault();if(!parsed.length){setError("未识别到有效波次，请检查波次号。");return}setPending(true);setError("");try{await timeApi("/api/v1/timekeeping/waves",{method:"POST",body:JSON.stringify({items:parsed})});await saved()}catch(saveError){setError(saveError instanceof Error?saveError.message:"波次导入失败")}finally{setPending(false)}};
-  return <div className="modal-backdrop"><form className="modal-card time-wave-import" onSubmit={submit}><div className="modal-head"><div><span className="modal-kicker">{t("现场看板")}</span><h3 data-ui-size="">{t("导入当前波次")}</h3></div><button type="button" onClick={close}>×</button></div><div className="time-edit-fields"><label><span>{t("粘贴制表符或逗号分隔的波次数据")}</span><textarea value={text} onChange={event=>setText(event.target.value)} rows={9} placeholder={t("渠道\t波次号\t类型\tSKU数\t订单数\t件数\nAmazon\tW202608270001\t多件\t24\t80\t126")} required/></label><WavePreview rows={parsed}/>{error&&<div className="time-error">{t(error)}</div>}</div><div className="modal-actions"><button type="button" onClick={close} data-ui-size="">{t("取消")}</button><button className="primary" disabled={pending||!parsed.length} data-ui-size="">{t("导入")} {parsed.length} {t("个波次")}</button></div></form></div>;
+  const fileInput=useRef<HTMLInputElement>(null);
+  const [text,setText]=useState("");
+  const [error,setError]=useState("");
+  const [pending,setPending]=useState(false);
+  const [dragging,setDragging]=useState(false);
+  const {parsed,pasteError}=useMemo(()=>{
+    try{return {parsed:parseWaveText(text),pasteError:""}}
+    catch(cause){return {parsed:[],pasteError:cause instanceof Error?cause.message:"波次导入失败"}}
+  },[text]);
+
+  async function submit(files?:FileList){
+    if(pending)return;
+    setPending(true);
+    setError("");
+    try{
+      let items=parsed;
+      if(files){
+        const file=files[0];
+        if(files.length!==1||!file.name.toLowerCase().endsWith(".xlsx"))throw Error("请上传一份 .xlsx 波次规划文件");
+        if(file.size>16*1024*1024)throw Error("文件大小不能超过 16 MiB");
+        const sheet=await readWaveWorksheet(await file.arrayBuffer());
+        items=parseWaveWorksheet(sheet);
+      }
+      if(!items.length)throw Error("未识别到有效波次，请检查波次号。");
+      const result=await timeApi<ImportReceipt>("/api/v1/timekeeping/waves",{method:"POST",body:JSON.stringify({items})});
+      await saved(result);
+    }catch(cause){
+      setError(cause instanceof Error?cause.message:"波次导入失败");
+    }finally{setPending(false)}
+  }
+
+  return <div className="modal-backdrop">
+    <form className="modal-card time-wave-import" data-dragging={dragging} aria-busy={pending}
+      onSubmit={event=>{event.preventDefault();void submit()}}
+      onDragOver={event=>{
+        if(!event.dataTransfer.types.includes("Files"))return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect=pending?"none":"copy";
+        setDragging(!pending);
+      }}
+      onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setDragging(false)}}
+      onDrop={event=>{
+        if(!event.dataTransfer.types.includes("Files"))return;
+        event.preventDefault();
+        setDragging(false);
+        void submit(event.dataTransfer.files);
+      }}>
+      <div className="modal-head">
+        <div><span className="modal-kicker">{t("现场看板")}</span><h3 data-ui-size="">{t("导入当前波次")}</h3></div>
+        <button type="button" disabled={pending} onClick={close} aria-label={t("关闭")}>×</button>
+      </div>
+      <div className="time-edit-fields">
+        <input hidden ref={fileInput} type="file" accept=".xlsx" disabled={pending} onChange={event=>{
+          const files=event.target.files;
+          if(files?.length)void submit(files);
+          event.target.value="";
+        }}/>
+        <button type="button" className="time-wave-drop" disabled={pending} onClick={()=>fileInput.current?.click()}>
+          <strong>{pending?t("正在导入…"):t("拖入波次规划文件，或点击选择 .xlsx")}</strong>
+          <span>{t("自动导入「波次表」，无需再次确认")}</span>
+        </button>
+        {(error||pasteError)&&<div className="time-error" role="alert">{t(error||pasteError)}</div>}
+        <label><span>{t("粘贴制表符或逗号分隔的波次数据")}</span>
+          <textarea value={text} disabled={pending} onChange={event=>{setText(event.target.value);setError("")}} rows={5}
+            placeholder={t("渠道\t波次号\t类型\tSKU数\t订单数\t件数\nAmazon\tW202608270001\t多件\t24\t80\t126")} required/>
+        </label>
+        {parsed.length>0&&<WavePreview rows={parsed}/>}
+      </div>
+      <div className="modal-actions">
+        <button type="button" disabled={pending} onClick={close} data-ui-size="">{t("取消")}</button>
+        <button className="primary" disabled={pending||!parsed.length} data-ui-size="">{t("导入")} {parsed.length} {t("个波次")}</button>
+      </div>
+    </form>
+  </div>;
 }
 
 function WavePreview({rows}:{rows:ParsedWave[]}){

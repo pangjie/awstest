@@ -1,4 +1,4 @@
-import { warehouseDateTimeInputToIso } from "./warehouse-time";
+import { isLegacyWarehouseTime, warehouseDateTimeInputToIso } from "./warehouse-time";
 
 export const RESERVE_INVENTORY_SHEET = "备库总表";
 export const RESERVE_INVENTORY_HEADERS = [
@@ -23,6 +23,7 @@ export type NormalizedReserveInventoryRow = {
   palletId:string;
   remarks:string;
   inboundAt:string;
+  secondPrecision?:boolean;
   status:ReserveInventoryImportStatus;
   sourceRow:number;
 };
@@ -35,12 +36,21 @@ export function validateReserveInventoryHeaders(headers:unknown[]) {
   const actual=headers.map(textValue);
   const missing=RESERVE_INVENTORY_HEADERS.filter(header=>!actual.includes(header));
   if(missing.length)throw new Error(`Excel 格式不符合要求，缺少列：${missing.join("、")}`);
+  const duplicate=RESERVE_INVENTORY_HEADERS.find(header=>actual.indexOf(header)!==actual.lastIndexOf(header));
+  if(duplicate)throw new Error(`备库总表列名重复：${duplicate}`);
 }
 
 export function normalizeReserveInventoryRow(row:Record<string,unknown>,sourceRow:number):NormalizedReserveInventoryRow|null {
   const location=textValue(row["库位"]).toUpperCase();
   const slotText=textValue(row["托盘位"]);
-  const sku=textValue(row["SKU"]).toUpperCase();
+  const rawSku=row["SKU"];
+  if(rawSku!=null&&typeof rawSku!=="string"&&!(typeof rawSku==="number"&&Number.isFinite(rawSku))){
+    throw new Error(`第 ${sourceRow} 行的 SKU 无效，请检查 Excel 单元格`);
+  }
+  const sku=textValue(rawSku).toUpperCase();
+  if(/\[OBJECT\s*OBJECT\]|^#(?:N\/A|GETTING_DATA|NAME\?|[A-Z][A-Z0-9_./]*!)$/.test(sku.normalize("NFKC"))){
+    throw new Error(`第 ${sourceRow} 行的 SKU 包含错误值，请修正后重新导入`);
+  }
   const palletId=textValue(row["托盘号"]).toUpperCase();
   const remarks=textValue(row["备注说明"]);
   const inboundValue=row["入库时间（美东）"];
@@ -78,7 +88,8 @@ export function normalizeReserveInventoryRow(row:Record<string,unknown>,sourceRo
   else if(["作业中","in_task","intask"].includes(rawStatus))status="in_task";
   else throw new Error(`第 ${sourceRow} 行的状态无效，请填写“在库”或“作业中”`);
 
-  return {location,slotIndex,slotCapacity,sku,palletId,remarks,inboundAt,status,sourceRow};
+  return {location,slotIndex,slotCapacity,sku,palletId,remarks,inboundAt,status,sourceRow,
+    ...(isLegacyWarehouseTime(inboundValue)?{secondPrecision:true}:{})};
 }
 
 export function validateReserveInventoryRows(rows:NormalizedReserveInventoryRow[]) {
